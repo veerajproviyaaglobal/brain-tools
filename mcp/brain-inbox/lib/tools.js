@@ -1,6 +1,6 @@
 // The two tools: propose_decision and list_open_decisions (plan 9.3).
 import { SPEC, route, validate } from './cards.js';
-import { INBOX_BRANCH, ensureInboxBranch, installationToken, putInboxFile, readFile, splitRepo } from './github.js';
+import { INBOX_BRANCH, ensureInboxBranch, inDir, installationToken, putInboxFile, readFile, splitRepo } from './github.js';
 import { fileStamp, isoSeconds, renderCard } from './render.js';
 import { ulid } from './ulid.js';
 
@@ -132,6 +132,7 @@ export function planCard(card, identity, cfg, now = new Date()) {
     lanes: Object.fromEntries(entries.filter(([k]) => !k.includes('.')).map(([lane, role]) => [lane, { decider: role }])),
     sublanes: Object.fromEntries(entries.filter(([k]) => k.includes('.')).map(([sub, role]) => [sub, { decider: role }])),
   };
+  const { dir } = splitRepo(repoFull);
   const id = ulid(now.getTime());
   const path = `inbox/${fileStamp(now)}_brain-inbox_${id}.md`;
   const v = validate(path, fields, {
@@ -141,7 +142,8 @@ export function planCard(card, identity, cfg, now = new Date()) {
     externalIds: cfg.externalLogins(),
   });
   if (!v.ok) throw new ToolError(v.errors);
-  return { repo: repoFull, route: where, path, ulid: id, fields: v.fields, notes: v.notes, content: renderCard(v.fields) };
+  // path is the repo path: <dir>/inbox/... when the brain lives in a sub-folder of its repo
+  return { repo: repoFull, route: where, path: inDir(dir, path), dir, ulid: id, fields: v.fields, notes: v.notes, content: renderCard(v.fields) };
 }
 
 export async function proposeDecision(args, identity, cfg) {
@@ -154,6 +156,7 @@ export async function proposeDecision(args, identity, cfg) {
     path: plan.path,
     content: plan.content,
     message: `inbox: ${plan.fields.kind} card ${plan.ulid} via brain-inbox (${identity.login})`,
+    dir: plan.dir,
   });
   const f = plan.fields;
   const result = {
@@ -193,9 +196,9 @@ export async function listOpenDecisions(args, identity, cfg) {
   const known = projectKeys(cfg);
   if (typeof project !== 'string' || !known.includes(project)) throw new ToolError(`unknown project '${project}': use one of ${known.join(', ')}`);
   const repo = cfg.brainRepos()[project];
-  const { owner, name } = splitRepo(repo);
+  const { owner, name, dir } = splitRepo(repo);
   const token = await installationToken(cfg.ghApp(), owner, name, { contents: 'read' });
-  const md = await readFile(token, owner, name, 'decisions/open.md');
+  const md = await readFile(token, owner, name, inDir(dir, 'decisions/open.md'));
   const rows = md ? parseTable(md) : [];
   const lines = rows.map((r) => Object.values(r).join(' | '));
   const text = [

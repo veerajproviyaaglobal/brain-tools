@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createVerify } from 'node:crypto';
 import { test } from 'node:test';
-import { assertInboxTarget, appJwt, ensureInboxBranch, installationToken, putInboxFile } from '../lib/github.js';
+import { assertInboxTarget, appJwt, ensureInboxBranch, installationToken, putInboxFile, splitRepo } from '../lib/github.js';
 import { mockGitHub, testKeys } from './helpers.js';
 
 test('appJwt: RS256 header, iss/iat/exp claims, signature verifies with the public key', () => {
@@ -37,6 +37,24 @@ test('guard: only branch inbox and only a new .md directly under inbox/', () => 
     ['inbox', 'decisions/a.md'], ['inbox', 'inbox/../decisions/a.md'], ['inbox', 'inbox/sub/a.md'],
     ['inbox', 'inbox/a.txt'], ['inbox', '/inbox/a.md'], ['inbox', 'inbox/.md'], ['inbox', undefined],
   ]) assert.throws(() => assertInboxTarget(branch, path), /refused/, `${branch} ${path}`);
+});
+
+test('splitRepo: owner/repo, or owner/repo:<dir> for a brain in a sub-folder; anything else refused', () => {
+  assert.deepEqual(splitRepo('acme/onelocal-brain'), { owner: 'acme', name: 'onelocal-brain', dir: '' });
+  assert.deepEqual(splitRepo('acme/ContechOS:brain'), { owner: 'acme', name: 'ContechOS', dir: 'brain' });
+  assert.deepEqual(splitRepo('acme/app:docs/brain'), { owner: 'acme', name: 'app', dir: 'docs/brain' });
+  for (const bad of ['acme/app:', 'acme/app:../x', 'acme/app:./b', 'acme/app:/brain', 'acme/app:brain/', 'acme/app:a//b', 'acme/app:.git', 'app:brain', undefined]) {
+    assert.throws(() => splitRepo(bad), /bad repo name/, String(bad));
+  }
+});
+
+test('guard with a sub-folder: only <dir>/inbox/*.md on branch inbox', () => {
+  assert.doesNotThrow(() => assertInboxTarget('inbox', 'brain/inbox/2026-12-16T0502Z_brain-inbox_01ABC.md', 'brain'));
+  for (const path of ['inbox/a.md', 'brain/decisions/a.md', 'brain/inbox/../a.md', 'brain/inbox/sub/a.md', 'other/inbox/a.md', 'brainx/inbox/a.md']) {
+    assert.throws(() => assertInboxTarget('inbox', path, 'brain'), /refused/, path);
+  }
+  assert.throws(() => assertInboxTarget('inbox', '../inbox/a.md', '..'), /refused/);
+  assert.throws(() => assertInboxTarget('main', 'brain/inbox/a.md', 'brain'), /refused/);
 });
 
 test('putInboxFile refuses a bad target before any network call', async (t) => {

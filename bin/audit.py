@@ -19,6 +19,8 @@ For every new commit on main since the watermark it checks:
   (g) main was not rewritten (old watermark and the nightly mirror are still in main's history)
 --offline uses only the local clones (PR heuristics from merge messages; reviews and comments not checked).
 Online adds PR, review and comment data through ghapi (token env per repo in repos.yaml).
+A brain in a sub-folder of a code repo (ContechOS: brain/) sets `subdir: brain` on its repos.yaml entry: only
+commits touching that folder are audited, checks run on that folder's tree, paths are brain-relative.
 """
 from __future__ import annotations
 
@@ -64,6 +66,7 @@ def load_config(path: str | Path) -> dict:
             "github": r.get("github"),
             "path": rp(r.get("path")),
             "prefix": r.get("prefix", ""),
+            "subdir": str(r.get("subdir") or "").strip("/"),  # brain in a sub-folder of the repo, e.g. brain
             "kind": r.get("kind", "brain"),          # brain | org | restricted | code
             "restricted": bool(r.get("restricted", r.get("kind") == "restricted")),
             "token_env": r.get("token_env", "GITHUB_TOKEN"),
@@ -165,13 +168,20 @@ def touched(clone: Path, sha: str, parents: list[str]) -> list[str]:
     return [x for x in out.splitlines() if x]
 
 
+def at(subdir: str, rel: str) -> str:
+    """A brain path as a repo path: subdir '' means the brain is the repo root."""
+    return f"{subdir}/{rel}" if subdir else rel
+
+
 def show(clone: Path, ref: str, path: str) -> str | None:
     r = subprocess.run(["git", "-C", str(clone), "show", f"{ref}:{path}"], capture_output=True)
     return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
 
 
-def materialize(clone: Path, ref: str, dest: Path) -> Path:
-    data = subprocess.run(["git", "-C", str(clone), "archive", ref], capture_output=True, check=True).stdout
+def materialize(clone: Path, ref: str, dest: Path, subdir: str = "") -> Path:
+    """The brain's tree at ref (only the sub-folder, at the root of dest, when the brain lives in one)."""
+    tree = f"{ref}:{subdir}" if subdir else ref
+    data = subprocess.run(["git", "-C", str(clone), "archive", tree], capture_output=True, check=True).stdout
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
         try:
             t.extractall(dest, filter="data")
@@ -257,6 +267,9 @@ class RepoAudit:
     def __init__(self, cfg: dict, repo: dict, people: People, gh: GitHub | None):
         self.cfg, self.repo, self.people, self.gh = cfg, repo, people, gh
         self.clone: Path = repo["path"]
+        self.subdir: str = repo.get("subdir", "")
+        # a brain in a sub-folder of a code repo: audit only the commits that touch that folder
+        self.limit = ["--full-history", "--", self.subdir] if self.subdir else []
         self.flags: list[Flag] = []
 
     def flag(self, sha, kind, severity, detail, pr=None):
@@ -285,10 +298,10 @@ class RepoAudit:
             note = "baseline set (earlier history is not audited)"
         else:
             rng = [f"{wm}..{main}"] if wm else [main]
-            landings = git(self.clone, "rev-list", "--first-parent", "--reverse", *rng).split()
+            landings = git(self.clone, "rev-list", "--first-parent", "--reverse", *rng, *self.limit).split()
             for sha in landings:
                 self.audit_landing(sha)
-            every = git(self.clone, "rev-list", "--reverse", *rng).split()
+            every = git(self.clone, "rev-list", "--reverse", *rng, *self.limit).split()
             for sha in every:
                 self.audit_identity(sha)
             audited = len(every)
@@ -329,6 +342,9 @@ class RepoAudit:
     def audit_landing(self, sha: str) -> None:
         info = commit_info(self.clone, sha)
         paths = touched(self.clone, sha, info["parents"])
+        if self.subdir:   # brain-relative, like the materialized tree, lanes and CODEOWNERS
+            pre = self.subdir + "/"
+            paths = [p[len(pre):] for p in paths if p.startswith(pre)]
         pr = self.find_pr(info)
         is_bot = self.people.is_bot(email=info["email"], name=info["author"])
         if pr is None:
@@ -339,7 +355,7 @@ class RepoAudit:
                 self.flag(sha, "direct-push", HOLD, f"not from a merged PR: pushed straight to main by "
                           f"{info['author']} <{info['email']}> ('{info['subject'][:60]}')")
         with tempfile.TemporaryDirectory() as td:
-            tree = materialize(self.clone, sha, Path(td) / "tree")
+            tree = materialize(self.clone, sha, Path(td) / "tree", self.subdir)
             if self.repo["kind"] != "code":
                 self.run_checks(sha, tree, pr)
             brand = self.brand_wide_added(tree, info["parents"][0] if info["parents"] else None, paths)
@@ -384,7 +400,7 @@ class RepoAudit:
             meta, _ = split_frontmatter((tree / rel).read_text(encoding="utf-8"))
             if not meta or not meta.get("brand_wide"):
                 continue
-            before = show(self.clone, parent, rel) if parent else None
+            before = show(self.clone, parent, at(self.subdir, rel)) if parent else None
             if before and (split_frontmatter(before)[0] or {}).get("brand_wide"):
                 continue  # already brand-wide before this landing (e.g. only marked superseded)
             aliases = meta.get("aliases") or []

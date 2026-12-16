@@ -111,6 +111,25 @@ test('routing: leads → restricted-brain, company → org-brain, project → it
   }
 });
 
+test('a brain in a sub-folder (owner/repo:brain): the card goes to brain/inbox/, open.md is read from brain/', async (t) => {
+  const saved = process.env.BRAIN_REPOS;
+  t.after(() => { process.env.BRAIN_REPOS = saved; });
+  process.env.BRAIN_REPOS = JSON.stringify({ ...JSON.parse(saved), contechos: 'veerajproviyaaglobal/ContechOS:brain' });
+  const gh = mockGitHub(t, { openMd: '| ID | Question |\n|---|---|\n| OD-1 | Which stack? |\n' });
+  const r = (await call('propose_decision', { card: { ...CARD, project: 'contechos' } })).body.result;
+  assert.equal(r.isError, false, r.content[0].text);
+  assert.equal(r.structuredContent.repo, 'veerajproviyaaglobal/ContechOS:brain');
+  assert.match(r.structuredContent.path, /^brain\/inbox\/\d{4}-\d{2}-\d{2}T\d{4}Z_brain-inbox_[0-9A-HJKMNP-TV-Z]{26}\.md$/);
+  const put = putOf(gh.calls);
+  assert.equal(put.path, `/repos/veerajproviyaaglobal/ContechOS/contents/${r.structuredContent.path}`);
+  assert.equal(put.body.branch, 'inbox');
+  assert.deepEqual(gh.calls.find((c) => c.path.includes('access_tokens')).body.repositories, ['ContechOS']);
+  const l = (await call('list_open_decisions', { project: 'contechos' })).body.result;
+  assert.equal(l.isError, false, l.content[0].text);
+  assert.ok(gh.calls.some((c) => c.path === '/repos/veerajproviyaaglobal/ContechOS/contents/brain/decisions/open.md'));
+  assert.deepEqual(l.structuredContent.rows, [{ ID: 'OD-1', Question: 'Which stack?' }]);
+});
+
 test('external login: forced to proposal with proposed_by external:<login>, even when it claims decision', async (t) => {
   const gh = mockGitHub(t, { inboxExists: true });
   const r = (await call('propose_decision', { card: { ...CARD, kind: 'decision' } }, { login: 'designer1' })).body.result;

@@ -24,6 +24,17 @@ Shared tools and the template for every Proviyaa brain (plan v2, D-ORG-002/003).
 | `bin/rebuild-proof.py`, `bin/codeowners.py`, `bin/brain-query.py`, `bin/new-brain.sh` | rebuild proof, CODEOWNERS from the matrix, search, new brain |
 | `mcp/brain-inbox/` | `propose_decision` MCP for Vercel (GitHub sign-in; writes cards to `inbox` only) |
 
+## A brain in a sub-folder of a code repo
+
+A brain is usually the root of its own repo. It can also live in a sub-folder of a code repo (ContechOS: `brain/`).
+Root brains behave exactly as before; for a sub-folder brain:
+
+| Tool | How it knows | What changes |
+|---|---|---|
+| `check.py`, `lint.py`, `brain-sync.py`, `render-digest.py` | by itself: point `--root` / `--brain` at the folder (`<repo>/brain`) | git paths read brain-relative (`--base` raw check, `--since` questions, sync's last-change headers); sync exports only that folder; the digest hint defaults to `brain` and names the last commit that changed the brain, not HEAD; lint `--repo NAME=PATH` source paths are from the repo root even if PATH is a sub-folder |
+| `audit.py`, `decision-scan.py` | `subdir: brain` on the repo's entry in the runner's `repos.yaml` | audit checks only commits touching `brain/`, runs check.py and gitleaks on that folder's tree; the scan reads `brain/inbox/`, `brain/decisions/`... and commits there on `bot/confirm-*` |
+| `mcp/brain-inbox` | `BRAIN_REPOS` value `owner/repo:brain` | cards go to `brain/inbox/` on the `inbox` branch; `decisions/open.md` is read from `brain/` |
+
 ## Tests
 
 ```bash

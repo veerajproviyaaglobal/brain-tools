@@ -6,7 +6,7 @@ A small remote MCP server (plan v2, section 9.3) that lets chat apps (claude.ai,
 - **Tools:** `propose_decision(card)` and `list_open_decisions(project)`.
 - **What a card does:** the server validates it exactly like `brain-tools/lib/cards.py` (same `card.json` and
   `patterns.json`), routes it, and commits **one new file** `inbox/<YYYY-MM-DDTHHMMZ>_brain-inbox_<ULID>.md` to the
-  bot-owned **`inbox` branch** of the right brain repo. The morning "Decisions to confirm" PR picks it up.
+  bot-owned **`inbox` branch** of the right brain repo (under `<dir>/` for a brain in a sub-folder). The morning "Decisions to confirm" PR picks it up.
 - **Who sent it:** GitHub sign-in (OAuth). `proposed_by` is set from the login, never from the input:
   `<role>@gh:<login>` for team members, `external:<login>` for outsiders.
 - **Stateless:** no database. Client registrations, sign-in state, codes and tokens are sealed with AES-256-GCM
@@ -17,7 +17,7 @@ A small remote MCP server (plan v2, section 9.3) that lets chat apps (claude.ai,
 
 | Rule | Where |
 |---|---|
-| Writes only to branch `inbox`, only new `inbox/*.md` files, never overwrites (no `sha` sent) | `lib/github.js` `assertInboxTarget`, `putInboxFile` |
+| Writes only to branch `inbox`, only new `inbox/*.md` files (`<dir>/inbox/*.md` for a sub-folder brain), never overwrites (no `sha` sent) | `lib/github.js` `assertInboxTarget`, `putInboxFile` |
 | The only ref it can create is `refs/heads/inbox` (from `main`, when missing) | `lib/github.js` `ensureInboxBranch` |
 | `scope: asset` rejected; secrets, PII and agent-aimed text rejected by **pattern name only** (no excerpt) | `lib/cards.js` (port of `cards.py`), `lib/scan.js` |
 | `access: leads` → `restricted` repo; `scope: company` → `org` repo; else the card's `project` repo | `lib/cards.js` `route` |
@@ -63,7 +63,7 @@ card files the JS server writes back through `cards.parse_card()` + `validate()`
 | `GH_APP_ID` | The GitHub **App** (the bot that commits) | `123456` |
 | `GH_APP_PRIVATE_KEY` | The App's private key PEM. Multi-line paste is fine; `\n`-escaped one-liners also work | `-----BEGIN ...` |
 | `GH_APP_INSTALLATIONS` | JSON: repo owner → installation id | `{"proviyaaretailtech":111,"veerajproviyaaglobal":222}` |
-| `BRAIN_REPOS` | JSON: key → `owner/repo`. Keys `org` and `restricted` are special | `{"onelocal":"proviyaaretailtech/onelocal-brain","contechos":"veerajproviyaaglobal/contechos-brain","pramana":"veerajproviyaaglobal/pramana-brain","org":"veerajproviyaaglobal/org-brain","restricted":"veerajproviyaaglobal/restricted-brain"}` |
+| `BRAIN_REPOS` | JSON: key → `owner/repo`, or `owner/repo:<dir>` when the brain lives in a sub-folder of a code repo (cards then go to `<dir>/inbox/`, `open.md` is read from `<dir>/decisions/`). Keys `org` and `restricted` are special | `{"onelocal":"proviyaaretailtech/onelocal-brain","contechos":"veerajproviyaaglobal/ContechOS:brain","pramana":"veerajproviyaaglobal/pramana-brain","org":"veerajproviyaaglobal/org-brain","restricted":"veerajproviyaaglobal/restricted-brain"}` |
 | `ALLOWED_LOGINS` | JSON: GitHub login → role (team) | `{"veerajproviyaaglobal":"lead-dev","<founder-login>":"founder","<intern-login>":"intern"}` |
 | `EXTERNAL_LOGINS` | JSON list: outsiders who may only propose | `["<designer-login>"]` |
 | `LANE_DECIDERS` | JSON: brain key → lane → decider role (from each brain's `schema/lanes.yaml`) | generated, see below |
@@ -92,7 +92,8 @@ redeploy: the next call from that person is refused (every call re-checks the li
      Nothing else. No account permissions.
    - Create, then **Generate a private key** (downloads a `.pem`). Note the **App ID**.
    - **Install** it on each account that owns brain repos (`proviyaaretailtech`, `veerajproviyaaglobal`) with
-     **"Only select repositories"**: the brain repos and `restricted-brain` only, never code repos.
+     **"Only select repositories"**: the brain repos and `restricted-brain` only, never code repos (a code repo
+     whose brain is a sub-folder, `owner/repo:brain` in `BRAIN_REPOS`, counts as a brain repo here).
      The installation id is the number at the end of the installation's settings URL.
 2. **GitHub OAuth App (sign-in only)**: Developer settings → OAuth Apps → New.
    - Homepage URL: the Vercel URL. **Authorization callback URL: `<PUBLIC_BASE_URL>/callback`**.

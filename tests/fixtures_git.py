@@ -76,6 +76,23 @@ def make_brain(parent: Path, slug: str, prefix: str, matrix: Path) -> Path:
     return target
 
 
+def make_subdir_brain(parent: Path, slug: str, prefix: str, matrix: Path, subdir: str = "brain") -> Path:
+    """A code repo whose brain lives in a sub-folder (the ContechOS shape: <repo>/brain), plus an inbox branch."""
+    brain = make_brain(parent, slug, prefix, matrix)
+    repo = parent / f"{slug}-app"
+    (repo / subdir).parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(brain), str(repo / subdir))
+    shutil.rmtree(repo / subdir / ".git")
+    (repo / "src").mkdir()
+    (repo / "src" / "app.ts").write_text("export const app = 1;\n")
+    (repo / "AGENTS.md").write_text(f"# {slug} app\n\n## Brain Contract v1\n1. READ ORDER: ...\n")
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "app with its brain in a sub-folder")
+    git(repo, "branch", "inbox")
+    return repo
+
+
 def make_code_repo(parent: Path, name: str) -> Path:
     repo = parent / name
     repo.mkdir()

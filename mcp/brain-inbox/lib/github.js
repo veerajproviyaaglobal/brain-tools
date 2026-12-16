@@ -1,10 +1,13 @@
 // GitHub App auth and the only two write calls this server makes: create the `inbox` branch and
-// add one new file under inbox/. Both are pinned in code (plan 9.3): GitHub cannot limit an App to a branch.
+// add one new file under inbox/ (or <dir>/inbox/ for a brain in a sub-folder of its repo). Both are pinned in
+// code (plan 9.3): GitHub cannot limit an App to a branch.
 import { createSign } from 'node:crypto';
 
 const API = 'https://api.github.com';
 export const INBOX_BRANCH = 'inbox';
 const INBOX_PATH = /^inbox\/[0-9A-Za-z][0-9A-Za-z_.-]*\.md$/;
+// A brain sub-folder: plain segments, none starting with a dot (so never `.` or `..`).
+const DIR = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 
 export class GitHubError extends Error {
   constructor(status, what) {
@@ -41,12 +44,18 @@ async function call(method, path, auth, what, body) {
   return { status: res.status, ok: res.ok, data, what };
 }
 
-/** "owner/name" → { owner, name }, only for repos listed in BRAIN_REPOS. */
+/**
+ * "owner/name" → { owner, name, dir: '' }, only for repos listed in BRAIN_REPOS.
+ * "owner/name:brain" → dir 'brain': the brain lives in that sub-folder of a code repo (ContechOS).
+ */
 export function splitRepo(full) {
-  const m = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(full || '');
-  if (!m) throw new Error(`bad repo name in BRAIN_REPOS: ${full}`);
-  return { owner: m[1], name: m[2] };
+  const m = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?::(.+))?$/.exec(full || '');
+  if (!m || (m[3] !== undefined && !DIR.test(m[3]))) throw new Error(`bad repo name in BRAIN_REPOS: ${full}`);
+  return { owner: m[1], name: m[2], dir: m[3] || '' };
 }
+
+/** A brain-relative path as a repo path. */
+export const inDir = (dir, path) => (dir ? `${dir}/${path}` : path);
 
 /** A short-lived installation token narrowed to one repo and the permissions this call needs. */
 export async function installationToken(app, owner, repo, permissions) {
@@ -58,11 +67,13 @@ export async function installationToken(app, owner, repo, permissions) {
   return r.data.token;
 }
 
-/** Throws unless the write goes to the inbox branch and one .md file directly under inbox/. */
-export function assertInboxTarget(branch, path) {
+/** Throws unless the write goes to the inbox branch and one .md file directly under <dir>/inbox/. */
+export function assertInboxTarget(branch, path, dir = '') {
   if (branch !== INBOX_BRANCH) throw new Error(`refused: this server writes only to the ${INBOX_BRANCH} branch (got ${branch})`);
-  if (typeof path !== 'string' || path.includes('..') || !INBOX_PATH.test(path)) {
-    throw new Error(`refused: this server writes only new inbox/*.md files (got ${path})`);
+  const prefix = dir ? `${dir}/` : '';
+  if (typeof path !== 'string' || path.includes('..') || (dir && !DIR.test(dir)) || !path.startsWith(prefix)
+    || !INBOX_PATH.test(path.slice(prefix.length))) {
+    throw new Error(`refused: this server writes only new ${prefix}inbox/*.md files (got ${path})`);
   }
 }
 
@@ -81,8 +92,8 @@ export async function ensureInboxBranch(token, owner, repo) {
 }
 
 /** Add one NEW file on the inbox branch (no sha is sent, so an existing file is never overwritten). */
-export async function putInboxFile(token, owner, repo, { branch, path, content, message }) {
-  assertInboxTarget(branch, path);
+export async function putInboxFile(token, owner, repo, { branch, path, content, message, dir = '' }) {
+  assertInboxTarget(branch, path, dir);
   const r = await call('PUT', `/repos/${owner}/${repo}/contents/${path}`, `token ${token}`, 'write card', {
     message,
     content: Buffer.from(content, 'utf8').toString('base64'),

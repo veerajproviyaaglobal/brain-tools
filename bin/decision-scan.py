@@ -43,7 +43,7 @@ sys.path.insert(0, str(BIN.parent / "lib"))
 sys.path.insert(0, str(BIN))
 
 import cards as cardlib  # noqa: E402
-from audit import People, commit_on_branch, heads, load_config, materialize, read_json, show, write_json  # noqa: E402
+from audit import People, at, commit_on_branch, heads, load_config, materialize, read_json, show, write_json  # noqa: E402
 from brainlib import IST, join_frontmatter, next_decision_id, scan_text, split_frontmatter, utc_iso  # noqa: E402
 from ghapi import GitHub, GitHubError  # noqa: E402
 from yamlmini import load as yaml_load  # noqa: E402
@@ -70,10 +70,11 @@ def one_line(text: str, n: int = 240) -> str:
 
 # ================================================================ readers ===
 class GitReader:
-    """Reads a local clone. Refs are shas, so a remote-tracking branch and a local one never mix up."""
+    """Reads a local clone. Refs are shas, so a remote-tracking branch and a local one never mix up.
+    Paths in and out are brain-relative; subdir is the brain's folder in the repo ('' = the root)."""
 
-    def __init__(self, clone: Path):
-        self.clone = Path(clone)
+    def __init__(self, clone: Path, subdir: str = ""):
+        self.clone, self.subdir = Path(clone), subdir
         self._refs: dict[str, str] | None = None
 
     def refs(self) -> dict[str, str]:
@@ -82,17 +83,17 @@ class GitReader:
         return self._refs
 
     def ls(self, ref: str, folder: str) -> list[str]:
-        r = subprocess.run(["git", "-C", str(self.clone), "ls-tree", "--name-only", f"{ref}:{folder}"],
+        r = subprocess.run(["git", "-C", str(self.clone), "ls-tree", "--name-only", f"{ref}:{at(self.subdir, folder)}"],
                            capture_output=True, text=True)
         return [f"{folder}/{n}" for n in r.stdout.splitlines() if n.endswith(".md")] if r.returncode == 0 else []
 
     def read(self, ref: str, path: str) -> str | None:
-        return show(self.clone, ref, path)
+        return show(self.clone, ref, at(self.subdir, path))
 
 
 class GhReader:
-    def __init__(self, gh: GitHub, repo: str):
-        self.gh, self.repo = gh, repo
+    def __init__(self, gh: GitHub, repo: str, subdir: str = ""):
+        self.gh, self.repo, self.subdir = gh, repo, subdir
         self._refs: dict[str, str] | None = None
 
     def refs(self) -> dict[str, str]:
@@ -101,11 +102,11 @@ class GhReader:
         return self._refs
 
     def ls(self, ref: str, folder: str) -> list[str]:
-        return [e["path"] for e in self.gh.list_dir(self.repo, folder, ref)
+        return [f"{folder}/{e['name']}" for e in self.gh.list_dir(self.repo, at(self.subdir, folder), ref)
                 if e.get("type") == "file" and e["name"].endswith(".md")]
 
     def read(self, ref: str, path: str) -> str | None:
-        return self.gh.get_file(self.repo, path, ref)
+        return self.gh.get_file(self.repo, at(self.subdir, path), ref)
 
 
 class View:
@@ -148,6 +149,11 @@ class View:
 
 
 # ================================================================ writers ===
+def in_repo(repo: dict, files: dict) -> dict:
+    """Brain-relative paths -> repo paths (the brain may live in a sub-folder, repos.yaml `subdir`)."""
+    return {at(repo.get("subdir", ""), rel): text for rel, text in files.items()}
+
+
 class GitWriter:
     """Offline: commits go to local bot branches; a 'PR' is a JSON file in out/prs/<repo>/ (tick boxes there)."""
 
@@ -194,7 +200,7 @@ class GitWriter:
         subprocess.run(["git", "-C", str(self.clone), "update-ref", f"refs/heads/{branch}", sha], check=True)
 
     def commit(self, branch: str, base: str, files: dict, message: str) -> str:
-        return commit_on_branch(self.clone, branch, base, files, message, self.bot)
+        return commit_on_branch(self.clone, branch, base, in_repo(self.repo, files), message, self.bot)
 
     def issue(self, title: str, body: str, assignees: list[str]) -> dict:
         path = self.dir / "issues.json"
@@ -257,7 +263,7 @@ class GhWriter:
         head = self.gh.get_ref(self.full, branch)
         if head and head != base:
             raise RuntimeError(f"{branch} moved on GitHub ({head[:7]}, expected {base[:7]}): fetch and re-run")
-        return self.gh.commit_files(self.full, branch, files, message, base_sha=base)
+        return self.gh.commit_files(self.full, branch, in_repo(self.repo, files), message, base_sha=base)
 
     def issue(self, title: str, body: str, assignees: list[str]) -> dict:
         for i in self.gh.list_issues(self.full, "open", labels="brain-card-invalid"):
@@ -419,8 +425,8 @@ class Scanner:
 
     def reader(self, repo: dict):
         if repo["name"] not in self._readers:
-            self._readers[repo["name"]] = (GhReader(self.gh(repo["token_env"]), repo["github"]) if self.online(repo)
-                                           else GitReader(repo["path"]))
+            self._readers[repo["name"]] = (GhReader(self.gh(repo["token_env"]), repo["github"], repo.get("subdir", ""))
+                                           if self.online(repo) else GitReader(repo["path"], repo.get("subdir", "")))
         return self._readers[repo["name"]]
 
     def writer(self, repo: dict):
@@ -696,7 +702,7 @@ class Scanner:
 
     def taken_ids(self, repo: dict) -> set[str]:
         """Decision IDs on main plus every open confirm branch (read from the local clone, fetched first)."""
-        rd = GitReader(repo["path"])
+        rd = GitReader(repo["path"], repo.get("subdir", ""))
         out: set[str] = set()
         for b, sha in rd.refs().items():
             if b == "main" or b.startswith(CONFIRM):
@@ -710,7 +716,8 @@ class Scanner:
         hs = heads(clone)
         base = hs.get(branch) or hs["main"]
         with tempfile.TemporaryDirectory() as td:
-            tree = materialize(clone, base, Path(td) / "tree")
+            sub = repo.get("subdir", "")
+            tree = materialize(clone, base, Path(td) / "tree", sub)
             changed = set(fn(tree))
             if not changed:
                 return []
@@ -720,7 +727,7 @@ class Scanner:
                 errs = [ln.strip() for ln in r.stdout.splitlines() if ln.strip().startswith("error")]
                 raise RuntimeError("check.py failed on the result, nothing committed: " + "; ".join(errs[:4]))
             for rel in GENERATED:
-                if (tree / rel).exists() and (tree / rel).read_text(encoding="utf-8") != (show(clone, base, rel) or ""):
+                if (tree / rel).exists() and (tree / rel).read_text(encoding="utf-8") != (show(clone, base, at(sub, rel)) or ""):
                     changed.add(rel)
             files = {rel: ((tree / rel).read_text(encoding="utf-8") if (tree / rel).exists() else None) for rel in sorted(changed)}
             if self.dry_run:

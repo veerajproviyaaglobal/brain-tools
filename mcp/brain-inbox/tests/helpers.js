@@ -107,8 +107,8 @@ export function mockGitHub(t, { inboxExists = false, login = 'leadlogin', openMd
     if (p.endsWith('/git/ref/heads/inbox')) return state.inboxExists ? jsonRes(200, { object: { sha: 'inb' } }) : jsonRes(404, { message: 'Not Found' });
     if (p.endsWith('/git/ref/heads/main')) return jsonRes(200, { object: { sha: 'mainsha' } });
     if (p.endsWith('/git/refs') && method === 'POST') { state.inboxExists = true; return jsonRes(201, { ref: body.ref }); }
-    if (p.includes('/contents/inbox/') && method === 'PUT') return jsonRes(201, { commit: { sha: 'c0ffee' }, content: { html_url: 'https://github.com/x' } });
-    if (p.endsWith('/contents/decisions/open.md')) {
+    if (/\/contents\/(?:[\w.-]+\/)*inbox\//.test(p) && method === 'PUT') return jsonRes(201, { commit: { sha: 'c0ffee' }, content: { html_url: 'https://github.com/x' } });
+    if (/\/contents\/(?:[\w.-]+\/)*decisions\/open\.md$/.test(p)) {
       return openMd === null ? jsonRes(404, { message: 'Not Found' }) : jsonRes(200, { content: Buffer.from(openMd).toString('base64') });
     }
     return jsonRes(500, { message: `unexpected ${method} ${p}` });

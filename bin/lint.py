@@ -10,6 +10,7 @@ Checks:
   questions  golden questions whose source sections changed since the last eval run (--since COMMIT): re-check
 
   lint.py --root BRAIN [--repo NAME=PATH ...] [--since COMMIT] [--json out.json] [--md out.md]
+BRAIN may be a sub-folder of its repo (ContechOS: brain/); --since paths are then read relative to it.
 Exit 0 always (the lint informs; the health page and owners act), unless --strict.
 """
 from __future__ import annotations
@@ -70,7 +71,8 @@ def check_drift(root: Path, repos: dict[str, Path]) -> list[dict]:
             if not sp or sp[0] not in repos:
                 continue
             repo, path = sp
-            r = subprocess.run(["git", "-C", str(repos[repo]), "log", "-1", "--format=%H", "--", path],
+            # :(top) = the source path is from the repo root, even when the clone path given is a sub-folder
+            r = subprocess.run(["git", "-C", str(repos[repo]), "log", "-1", "--format=%H", "--", f":(top){path}"],
                                capture_output=True, text=True)
             head = r.stdout.strip()
             if not head:
@@ -127,7 +129,9 @@ def check_missing(root: Path, repos: dict[str, Path], prefix: str) -> list[dict]
 def check_questions(root: Path, since: str | None) -> list[dict]:
     if not since:
         return []
-    r = subprocess.run(["git", "-C", str(root), "diff", "--name-only", f"{since}..HEAD"], capture_output=True, text=True)
+    # --relative: brain-relative paths when the brain is a sub-folder of its repo (ContechOS: brain/)
+    r = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "--relative", f"{since}..HEAD"],
+                       capture_output=True, text=True)
     changed = set(r.stdout.split())
     gq = load_yaml(root / "evals/golden-questions.yaml") or {}
     out = []

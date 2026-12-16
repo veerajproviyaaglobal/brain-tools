@@ -407,7 +407,9 @@ def check_old_paths(ctx: Ctx) -> None:
 
 def check_raw_append_only(ctx: Ctx, base: str) -> None:
     try:
-        out = git(ctx.root, "diff", "--name-status", f"{base}...HEAD") + git(ctx.root, "diff", "--name-status", "HEAD")
+        # --relative: brain-relative paths when the brain is a sub-folder of its repo (ContechOS: brain/)
+        out = (git(ctx.root, "diff", "--name-status", "--relative", f"{base}...HEAD")
+               + git(ctx.root, "diff", "--name-status", "--relative", "HEAD"))
     except RuntimeError as e:
         ctx.report.warn(f"raw/ append-only check skipped: {e}")
         return

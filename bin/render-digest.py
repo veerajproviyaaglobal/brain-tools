@@ -11,6 +11,8 @@ was edited by hand (digest-sha does not match), or is out of date against the br
 The block is at most 3,072 bytes. It never holds access: leads content, stub text, superseded or rejected
 decisions, and it refuses a brain whose manifest says restricted: true.
 --access all is for a PUBLIC repo: only pages and decisions marked access: all.
+A brain inside the code repo (ContechOS: --brain <repo>/brain) is found by itself: the hint defaults to that
+sub-folder and "Made from brain commit" names the last commit that changed the brain folder, not HEAD.
 Exit codes: 0 ok, 1 --check found a problem, 2 refused or bad input.
 """
 from __future__ import annotations
@@ -94,10 +96,20 @@ def rank(decisions: list[dict], areas: list[str], page_areas: dict[str, list[str
     return sorted(newest_first, key=score, reverse=True)[:MAX_DECISIONS]
 
 
-def render_body(brain: Path, areas: list[str], hint: str | None, access: str = "team") -> str:
+def default_hint(brain: Path, repo: Path | None) -> str:
+    """The brain's path as seen from the code repo: a sub-folder of it (e.g. brain), else ../<brain folder>."""
+    if repo is not None and brain.is_relative_to(repo) and brain != repo:
+        return brain.relative_to(repo).as_posix()
+    return f"../{brain.name}"
+
+
+def render_body(brain: Path, areas: list[str], hint: str | None, access: str = "team", repo: Path | None = None) -> str:
     data, counts, decisions, page_areas = collect(brain, access)
-    hint = hint or f"../{brain.name}"
-    commit = git_out(brain, "rev-parse", "--short=7", "HEAD") or "none"
+    in_repo = git_out(brain, "rev-parse", "--show-prefix")   # "brain/" when the brain is a sub-folder of its repo
+    hint = hint or default_hint(brain, repo)
+    # a sub-folder brain shares its repo with code: name the last commit that changed the brain, not HEAD
+    commit = (git_out(brain, "log", "-1", "--format=%h", "--abbrev=7", "--", ".") if in_repo
+              else git_out(brain, "rev-parse", "--short=7", "HEAD")) or "none"
     lanes = list((load_lanes(brain).get("lanes") or {}).keys())
     lanes += sorted(k for k in counts if k not in lanes)
     state = "wiki/development/state.md" if (brain / "wiki/development/state.md").exists() else None
@@ -186,7 +198,8 @@ def main(argv=None) -> int:
     ap.add_argument("--brain", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--areas", default="")
-    ap.add_argument("--brain-hint", help="path to the brain as seen from the code repo (default ../<brain folder>)")
+    ap.add_argument("--brain-hint", help="path to the brain as seen from the code repo (default: its sub-folder when "
+                    "the brain lives inside --repo, e.g. brain; else ../<brain folder>)")
     ap.add_argument("--access", choices=("team", "all"), default="team",
                     help="all = a PUBLIC repo: only access: all pages and decisions (plan 9.2)")
     mode = ap.add_mutually_exclusive_group()
@@ -195,10 +208,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     brain = Path(args.brain).expanduser().resolve()
-    agents = Path(args.repo).expanduser().resolve() / "AGENTS.md"
+    repo = Path(args.repo).expanduser().resolve()
+    agents = repo / "AGENTS.md"
     areas = [a.strip() for a in args.areas.split(",") if a.strip()]
     try:
-        body = render_body(brain, areas, args.brain_hint, args.access)
+        body = render_body(brain, areas, args.brain_hint, args.access, repo)
         block = make_block(body)
         guard(block)
         if args.check:

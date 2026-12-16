@@ -11,6 +11,8 @@ The seven mechanics:
   7 exact matching: forget only data_ids recorded for (or hashed from) items no longer wanted
 Safety caps: a run that would forget > --max-forget-files files or > 20% of items, or whose range changed the
 manifest, stops before forgetting unless --allow-big (a hand-started run from the runner).
+--brain may be a sub-folder of its git repo (ContechOS: <clone>/brain): found by itself, only that folder is
+exported and synced, paths stay brain-relative, and held / --commit still name the repo's commits.
 Options: --commit SHA (default HEAD) --held held.json --dry-run --reconcile --key-env NAME --improve
          --summary FILE (markdown run summary)  --project-check-skip (do not run check.py first)
 """
@@ -53,7 +55,8 @@ def last_change(repo: Path | None, commit: str) -> dict[str, str]:
         return {}
     out: dict[str, str] = {}
     cur = None
-    for line in git(repo, "log", "--format=%x00%H", "--name-only", commit).splitlines():
+    # --relative: paths relative to the brain folder, and only files inside it (a no-op for a root brain)
+    for line in git(repo, "log", "--format=%x00%H", "--name-only", "--relative", commit).splitlines():
         if line.startswith("\x00"):
             cur = line[1:]
         elif line.strip() and cur and line not in out:
@@ -103,7 +106,8 @@ def desired_items(root: Path, commit: str, repo: Path | None = None) -> dict[str
 
 
 def export_tree(repo: Path, commit: str, dest: Path) -> None:
-    """git archive <commit> into dest: the exact tree of a clean commit, never the working copy."""
+    """git archive <commit> into dest: the exact tree of a clean commit, never the working copy. Run from a brain
+    sub-folder, git archives only that folder, at the root of dest."""
     with tempfile.TemporaryFile() as tf:
         subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", commit], stdout=tf, check=True)
         tf.seek(0)
@@ -171,7 +175,9 @@ def run(a) -> dict:
     held = set(json.loads(read(Path(a.held)))["held"]) if a.held and Path(a.held).exists() else set()
     head = a.commit or git(repo, "rev-parse", "HEAD").strip()
     commit = last_clean_commit(repo, head, ledger.get("commit"), held)
-    summary = {"repo": repo.name, "dataset": a.dataset_id, "from": ledger.get("commit"), "to": commit,
+    prefix = git(repo, "rev-parse", "--show-prefix").strip().rstrip("/")
+    name = f"{Path(git(repo, 'rev-parse', '--show-toplevel').strip()).name}/{prefix}" if prefix else repo.name
+    summary = {"repo": name, "dataset": a.dataset_id, "from": ledger.get("commit"), "to": commit,
                "head": head, "held_skipped": head != commit, "started": utc_iso()}
     with tempfile.TemporaryDirectory() as td:
         tree = Path(td) / "tree"
