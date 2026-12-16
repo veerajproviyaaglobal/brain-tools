@@ -1,0 +1,72 @@
+{
+  "_note": "Decision card schema (plan 7.2, contract rule 5). Shared by check.py, the nightly scan and the brain-inbox MCP.",
+  "required": [
+    "id",
+    "kind",
+    "title",
+    "decision",
+    "why",
+    "decider",
+    "proposed_by",
+    "lane",
+    "access",
+    "project",
+    "scope",
+    "tool",
+    "decided_at"
+  ],
+  "optional": [
+    "rejected",
+    "supersedes",
+    "affects",
+    "session",
+    "dedupe_key",
+    "brand_wide",
+    "sublane"
+  ],
+  "enums": {
+    "kind": [
+      "decision",
+      "proposal"
+    ],
+    "access": [
+      "all",
+      "team",
+      "leads"
+    ],
+    "scope": [
+      "project",
+      "company"
+    ],
+    "tool": [
+      "claude-code",
+      "codex",
+      "claude-ai",
+      "chatgpt",
+      "cursor",
+      "gemini",
+      "other",
+      "brain-inbox"
+    ],
+    "decider": [
+      "founder",
+      "lead-dev",
+      "senior-dev",
+      "design",
+      "marketing",
+      "ops"
+    ]
+  },
+  "rejected_scopes": [
+    "asset"
+  ],
+  "max_field_chars": {
+    "title": 140,
+    "decision": 2000,
+    "why": 2000,
+    "rejected": 2000,
+    "sublane": 60
+  },
+  "filename": "^\\d{4}-\\d{2}-\\d{2}T\\d{4}Z_[a-z0-9-]+_[0-9A-Za-z]{6,32}\\.md$",
+  "brand_terms": "(?i)\\b(logo|brand(ing)?|palette|brand colou?rs?|typeface|font|tone of voice|wordmark|monogram)\\b"
+}

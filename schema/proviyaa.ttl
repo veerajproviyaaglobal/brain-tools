@@ -1,0 +1,300 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix pv: <https://proviyaa.example/ontology/proviyaa-v1#> .
+
+# Proviyaa company ontology, key proviyaa-v1 (plan 10.6). Never edited in place: a change makes proviyaa-v2.
+# It nudges extraction; it does not restrict it.
+
+<https://proviyaa.example/ontology/proviyaa-v1> a owl:Ontology ;
+    rdfs:label "proviyaa-v1" ;
+    owl:versionInfo "1.0" .
+
+pv:Project a owl:Class ;
+    rdfs:label "Project" ;
+    rdfs:comment "A Proviyaa project, e.g. One Local" .
+
+pv:Lane a owl:Class ;
+    rdfs:label "Lane" ;
+    rdfs:comment "A kind of work inside a project (product, development, ...)" .
+
+pv:SubLane a owl:Class ;
+    rdfs:subClassOf pv:Lane ;
+    rdfs:label "SubLane" ;
+    rdfs:comment "A finer lane, e.g. Operations / Support" .
+
+pv:App a owl:Class ;
+    rdfs:label "App" ;
+    rdfs:comment "An application, e.g. the rider app" .
+
+pv:Component a owl:Class ;
+    rdfs:label "Component" ;
+    rdfs:comment "A part of an app or service, e.g. payments service" .
+
+pv:Feature a owl:Class ;
+    rdfs:label "Feature" ;
+    rdfs:comment "A user-visible capability, e.g. live order tracking" .
+
+pv:Requirement a owl:Class ;
+    rdfs:label "Requirement" ;
+    rdfs:comment "A requirement a feature must meet" .
+
+pv:Rule a owl:Class ;
+    rdfs:label "Rule" ;
+    rdfs:comment "A business rule with an ID, e.g. REF-3" .
+
+pv:Decision a owl:Class ;
+    rdfs:label "Decision" ;
+    rdfs:comment "A recorded decision with an ID, e.g. D-OL-042" .
+
+pv:OpenQuestion a owl:Class ;
+    rdfs:label "OpenQuestion" ;
+    rdfs:comment "An undecided question with an ID, e.g. OD-12" .
+
+pv:State a owl:Class ;
+    rdfs:label "State" ;
+    rdfs:comment "designed, in code, deployed or verified" .
+
+pv:Role a owl:Class ;
+    rdfs:label "Role" ;
+    rdfs:comment "A role, e.g. founder, lead-dev, senior-dev" .
+
+pv:Person a owl:Class ;
+    rdfs:label "Person" ;
+    rdfs:comment "A person (roles are preferred in the brain)" .
+
+pv:Release a owl:Class ;
+    rdfs:label "Release" ;
+    rdfs:comment "A dated release" .
+
+pv:Ticket a owl:Class ;
+    rdfs:label "Ticket" ;
+    rdfs:comment "A unit of build work" .
+
+pv:Procedure a owl:Class ;
+    rdfs:label "Procedure" ;
+    rdfs:comment "A how-to or runbook" .
+
+pv:Lesson a owl:Class ;
+    rdfs:label "Lesson" ;
+    rdfs:comment "A lesson learned in a session" .
+
+pv:Incident a owl:Class ;
+    rdfs:label "Incident" ;
+    rdfs:comment "Something that went wrong in operation" .
+
+pv:Bug a owl:Class ;
+    rdfs:subClassOf pv:Incident ;
+    rdfs:label "Bug" ;
+    rdfs:comment "A defect" .
+
+pv:Region a owl:Class ;
+    rdfs:label "Region" ;
+    rdfs:comment "A region" .
+
+pv:City a owl:Class ;
+    rdfs:subClassOf pv:Region ;
+    rdfs:label "City" ;
+    rdfs:comment "A city, e.g. Latur" .
+
+pv:Station a owl:Class ;
+    rdfs:label "Station" ;
+    rdfs:comment "An operations station" .
+
+pv:Partner a owl:Class ;
+    rdfs:label "Partner" ;
+    rdfs:comment "A partner business" .
+
+pv:Vendor a owl:Class ;
+    rdfs:subClassOf pv:Partner ;
+    rdfs:label "Vendor" ;
+    rdfs:comment "A supplier" .
+
+pv:Service a owl:Class ;
+    rdfs:label "Service" ;
+    rdfs:comment "An external service, e.g. Supabase" .
+
+pv:Metric a owl:Class ;
+    rdfs:label "Metric" ;
+    rdfs:comment "A measured number" .
+
+pv:Experiment a owl:Class ;
+    rdfs:label "Experiment" ;
+    rdfs:comment "A trial" .
+
+pv:Risk a owl:Class ;
+    rdfs:label "Risk" ;
+    rdfs:comment "A known risk" .
+
+pv:Term a owl:Class ;
+    rdfs:label "Term" ;
+    rdfs:comment "A project word with canonical name and aliases" .
+
+pv:Source a owl:Class ;
+    rdfs:label "Source" ;
+    rdfs:comment "Raw material a fact came from" .
+
+pv:hasApp a owl:ObjectProperty ;
+    rdfs:domain pv:Project ;
+    rdfs:range pv:App ;
+    rdfs:label "hasApp" .
+
+pv:hasLane a owl:ObjectProperty ;
+    rdfs:domain pv:Project ;
+    rdfs:range pv:Lane ;
+    rdfs:label "hasLane" .
+
+pv:ownedBy a owl:ObjectProperty ;
+    rdfs:range pv:Role ;
+    rdfs:label "ownedBy" .
+
+pv:partOf a owl:ObjectProperty ;
+    rdfs:range pv:Project ;
+    rdfs:label "partOf" .
+
+pv:dependsOn a owl:ObjectProperty ;
+    rdfs:domain pv:Component ;
+    rdfs:range pv:Component ;
+    rdfs:label "dependsOn" .
+
+pv:inApp a owl:ObjectProperty ;
+    rdfs:domain pv:Feature ;
+    rdfs:range pv:App ;
+    rdfs:label "inApp" .
+
+pv:hasState a owl:ObjectProperty ;
+    rdfs:domain pv:Feature ;
+    rdfs:range pv:State ;
+    rdfs:label "hasState" .
+
+pv:specifiedBy a owl:ObjectProperty ;
+    rdfs:domain pv:Feature ;
+    rdfs:range pv:Requirement ;
+    rdfs:label "specifiedBy" .
+
+pv:tracedTo a owl:ObjectProperty ;
+    rdfs:domain pv:Requirement ;
+    rdfs:range pv:Rule ;
+    rdfs:label "tracedTo" .
+
+pv:appliesTo a owl:ObjectProperty ;
+    rdfs:label "appliesTo" .
+
+pv:decidedBy a owl:ObjectProperty ;
+    rdfs:domain pv:Decision ;
+    rdfs:range pv:Role ;
+    rdfs:label "decidedBy" .
+
+pv:supersedes a owl:ObjectProperty ;
+    rdfs:domain pv:Decision ;
+    rdfs:range pv:Decision ;
+    rdfs:label "supersedes" .
+
+pv:affects a owl:ObjectProperty ;
+    rdfs:label "affects" .
+
+pv:inLane a owl:ObjectProperty ;
+    rdfs:range pv:Lane ;
+    rdfs:label "inLane" .
+
+pv:blocks a owl:ObjectProperty ;
+    rdfs:domain pv:OpenQuestion ;
+    rdfs:range pv:Feature ;
+    rdfs:label "blocks" .
+
+pv:of a owl:ObjectProperty ;
+    rdfs:domain pv:State ;
+    rdfs:range pv:Feature ;
+    rdfs:label "of" .
+
+pv:owns a owl:ObjectProperty ;
+    rdfs:domain pv:Role ;
+    rdfs:range pv:Component ;
+    rdfs:label "owns" .
+
+pv:decides a owl:ObjectProperty ;
+    rdfs:domain pv:Role ;
+    rdfs:range pv:Lane ;
+    rdfs:label "decides" .
+
+pv:includes a owl:ObjectProperty ;
+    rdfs:domain pv:Release ;
+    rdfs:range pv:Feature ;
+    rdfs:label "includes" .
+
+pv:implements a owl:ObjectProperty ;
+    rdfs:domain pv:Ticket ;
+    rdfs:range pv:Feature ;
+    rdfs:label "implements" .
+
+pv:assignedTo a owl:ObjectProperty ;
+    rdfs:domain pv:Ticket ;
+    rdfs:range pv:Role ;
+    rdfs:label "assignedTo" .
+
+pv:learnedIn a owl:ObjectProperty ;
+    rdfs:domain pv:Lesson ;
+    rdfs:label "learnedIn" .
+
+pv:promotedTo a owl:ObjectProperty ;
+    rdfs:domain pv:Lesson ;
+    rdfs:range pv:Procedure ;
+    rdfs:label "promotedTo" .
+
+pv:resolvedBy a owl:ObjectProperty ;
+    rdfs:domain pv:Incident ;
+    rdfs:range pv:Procedure ;
+    rdfs:label "resolvedBy" .
+
+pv:hasStation a owl:ObjectProperty ;
+    rdfs:domain pv:Region ;
+    rdfs:range pv:Station ;
+    rdfs:label "hasStation" .
+
+pv:managedBy a owl:ObjectProperty ;
+    rdfs:range pv:Role ;
+    rdfs:label "managedBy" .
+
+pv:usedBy a owl:ObjectProperty ;
+    rdfs:domain pv:Service ;
+    rdfs:range pv:Project ;
+    rdfs:label "usedBy" .
+
+pv:measures a owl:ObjectProperty ;
+    rdfs:domain pv:Metric ;
+    rdfs:range pv:Feature ;
+    rdfs:label "measures" .
+
+pv:aliasOf a owl:ObjectProperty ;
+    rdfs:domain pv:Term ;
+    rdfs:range pv:Term ;
+    rdfs:label "aliasOf" .
+
+pv:definedIn a owl:ObjectProperty ;
+    rdfs:domain pv:Term ;
+    rdfs:range pv:Source ;
+    rdfs:label "definedIn" .
+
+pv:supports a owl:ObjectProperty ;
+    rdfs:domain pv:Source ;
+    rdfs:range pv:Decision ;
+    rdfs:label "supports" .
+
+pv:status a owl:DatatypeProperty ;
+    rdfs:domain pv:Rule ;
+    rdfs:label "status" .
+
+pv:audience a owl:DatatypeProperty ;
+    rdfs:domain pv:Rule ;
+    rdfs:label "audience" .
+
+pv:validFrom a owl:DatatypeProperty ;
+    rdfs:domain pv:Decision ;
+    rdfs:label "validFrom" .
+
+pv:validTo a owl:DatatypeProperty ;
+    rdfs:domain pv:Decision ;
+    rdfs:label "validTo" .
+
+pv:identifier a owl:DatatypeProperty ;
+    rdfs:label "identifier" .

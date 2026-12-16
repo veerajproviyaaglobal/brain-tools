@@ -1,0 +1,39 @@
+# ~/.proviyaa-brain/machine.yaml: one per person per Mac. Read by brain-setup, brain-doctor and brain-hook.
+# Paths may start with ~. Nothing secret goes in here (the daily key lives only in ~/.cognee/.env).
+version: 1
+person:
+  role: lead-dev                 # founder | lead-dev | senior-dev | design | marketing | ops | intern
+  git_name: "Lead Dev"
+  git_email: "lead@proviyaa.com"
+  own_mac: true                  # true: step 5 links Codex rules and skills to the Claude ones (personal files)
+  signing_key: ~/.ssh/id_ed25519.pub   # optional: SSH commit signing (step 7); left alone when missing
+org_brain: ~/claude_projects/proviyaa-brain/org-brain    # datasets.json is read from here
+# datasets: ~/somewhere/datasets.json                    # optional: another datasets.json
+brain_inbox_url: ""              # https://… of the brain-inbox MCP; empty = not deployed yet (doctor shows –)
+cognee_mcp_url: ""               # hosted Cognee MCP address (plan 13.4, Q6: test, then ask)
+personal_folders:                # capture off, recall manual (plan 13.2: BRAIN and personal folders)
+  - ~/claude_projects/BRAIN
+extra_paths:                     # also scanned by brain-doctor for old brain paths (e.g. the intern kit)
+  - ~/claude_projects/BRAIN/team-kit/intern-kit
+projects:
+  onelocal:
+    brain: ~/claude_projects/proviyaa-brain/onelocal-brain
+    workspace: ~/claude_projects/onelocal
+    workspace_rules: true        # step 8: workspace CLAUDE.md → <brain>/schema/workspace-AGENTS.md
+    capture_hard_off: true       # One Local: remember blocked, capture must be off (default true for onelocal)
+    repos:
+      - ~/claude_projects/onelocal/customer-app
+      - ~/claude_projects/onelocal/One-Local-Pos-
+    # git_name / git_email here override the person's values for this project's repos
+  contechos:
+    brain: ~/claude_projects/proviyaa-brain/contechos-brain
+    workspace: ~/claude_projects/ContechOS
+    git_email: "me@personal.example.com"
+  pramana:
+    brain: ~/claude_projects/proviyaa-brain/pramana-brain
+    repos:
+      - path: ~/claude_projects/pramana-site
+        public: true             # public website repo: no recall from the brain
+  restricted:
+    brain: ~/claude_projects/proviyaa-brain/restricted-brain
+    restricted: true             # leads only: read list = the restricted dataset

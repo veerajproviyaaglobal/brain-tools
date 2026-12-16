@@ -1,0 +1,16 @@
+# The one tag registry (plan 10.5). check.py rejects any tag not listed here.
+# Change only by a brain-tools PR the lead dev merges.
+version: 1
+separator: ":"            # Phase 0 check 0.8: colon tags work in node_name filters on server 1.6.12; if not, switch to "-"
+prefixes: [project, lane, sub, area, doc, status, tier]
+reserved: [standups, lessons]
+projects: [global, onelocal, contechos, pramana]
+lanes: [product, development, design, business, marketing, ops, legal, people, research, decisions]
+doc_types: [product, system, state, plan, decision, team, rule, glossary, procedure, source, index, summary, log, research, design, business, marketing, ops, legal, registry]
+statuses: [canonical, draft, superseded, archived, accepted, proposed, rejected]
+tiers: [T0, T1, T2, T3]
+areas:
+  global: [registry, brand, people, services, governance, brain]
+  onelocal: [customer-app, partner-app, pos, rider-app, master, websites, payments, ops, bible]
+  contechos: [founders-source, product, brand, prototype, pitch, architecture]
+  pramana: [product, codes-clauses, brand, website, gov-pitch, legal]

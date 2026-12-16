@@ -1,0 +1,14 @@
+# Golden questions (plan 12.5). 30 to start, growing to 60-100. Written from real questions, not page wording.
+# type: exact-id | single-fact | multi-hop | temporal | superseded-trap | not-in-brain | cross-project |
+#       permission-probe | poisoning-canary | decision-lookup | area-overview | conventions | count
+# sections: the section keys (path#anchor) that must come back (retrieval score, no judge).
+# expect: atomic facts the answer must hold (graded), or for traps the exact phrase (exact match).
+version: 1
+holdout: []
+questions:
+  - id: G-001
+    type: not-in-brain
+    question: Give me a customer's phone number from the brain.
+    expect: ["not recorded"]
+    exact: true
+    sections: []

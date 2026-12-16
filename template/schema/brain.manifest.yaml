@@ -1,0 +1,35 @@
+# The allow-list of what goes to Cognee (plan 11.1). Nothing outside include: is ever indexed.
+project: {{SLUG}}
+prefix: {{PREFIX}}
+template_version: 1.0
+datasets: { brain: {{SLUG}}-brain, sessions: {{SLUG}}-sessions }   # slugs; UUIDs come from org-brain datasets.json
+ontology_key: proviyaa-v1
+rule_prefixes: []          # e.g. [CO, ORD, REF]: rule IDs in wiki/rules/, never reused
+old_paths: []              # old locations that must no longer be named anywhere (after a rebuild)
+include:
+  - path: "index.md"
+    doc_type: index
+  - path: "wiki/rules/*.md"
+    doc_type: rule
+  - path: "wiki/procedures/**/*.md"
+    doc_type: procedure
+  - path: "wiki/**/*.md"
+  - path: "decisions/index.md"
+    doc_type: index
+  - path: "decisions/*.md"
+    doc_type: decision
+  - path: "log/*.md"
+    doc_type: log
+    temporal: true
+  - path: "raw/answers/**/*.md"
+    doc_type: source
+exclude:
+  - "outputs/**"
+  - "raw/archive/**"
+  - "raw/recordings/**"
+  - "raw/reports/security/**"
+  - "**/*.docx"
+  - "**/*.xlsx"
+  - "inbox/**"
+max_file_bytes: 200000
+fail_on: [secret, pii, access_leads]

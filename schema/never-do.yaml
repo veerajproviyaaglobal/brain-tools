@@ -1,0 +1,154 @@
+# Agent never-do list, machine part (plan 14.3 rows 1, 4 and 8; 13.2 One Local hard-off).
+# One source, rendered three ways:
+#   claude_deny / claude_ask → Claude Code permissions.deny / .ask in each project's .claude/settings.local.json
+#   codex                    → ~/.codex/rules/proviyaa-brain.rules (Codex prefix rules; "a b|c" = token a, then b or c)
+#   hook                     → bin/brain-hook.py guard (PreToolUse, both tools): regexes on the shell command,
+#                              the Skill name and the MCP tool name; check: git_push = the token-level push check
+# codex_gap says honestly what Codex prefix rules cannot express; the guard hook is the cover there.
+# scope: all = every project folder; hard-off = One Local folders only.
+version: 1
+rules:
+  - id: push-main
+    row: 1
+    scope: all
+    never: "Push to main (also HEAD:main, x:main, refs/heads/main, --all / --mirror, or a bare push while on main)"
+    claude_deny:
+      - "Bash(git push origin main)"
+      - "Bash(git push * main)"
+      - "Bash(git push * main *)"
+      - "Bash(git push*:main)"
+      - "Bash(git push*:main *)"
+      - "Bash(git push*:refs/heads/main*)"
+      - "Bash(git push*--all*)"
+      - "Bash(git push*--mirror*)"
+    claude_ask:
+      - "Bash(git push*)"
+    codex:
+      forbidden:
+        - "git push origin main|HEAD:main|main:main|refs/heads/main"
+        - "git push -u|--set-upstream origin main"
+        - "git push --all|--mirror"
+      prompt:
+        - "git push"
+    codex_gap: >
+      Prefix rules only match the start of the command: a refspec to main in a later position
+      (git push origin feature x:main), any other remote name, flags before the remote, and a bare
+      git push while on main cannot be expressed. All other pushes ask.
+    hook:
+      check: git_push
+  - id: force-push
+    row: 1
+    scope: all
+    never: "Force push (--force, -f, --force-with-lease, +refspec)"
+    claude_deny:
+      - "Bash(git push*--force*)"
+      - "Bash(git push * -f)"
+      - "Bash(git push * -f *)"
+      - "Bash(git push -f*)"
+      - "Bash(git push * +*)"
+    codex:
+      forbidden:
+        - "git push --force|-f|--force-with-lease"
+        - "git push origin --force|-f|--force-with-lease"
+    codex_gap: >
+      A force flag after the refspec (git push origin feature --force) or a +refspec cannot be
+      expressed as a prefix; it falls under the ask rule for git push.
+    hook:
+      check: git_push
+  - id: delete-branch
+    row: 1
+    scope: all
+    never: "Delete a remote branch or tag, or the local main / inbox branch"
+    claude_deny:
+      - "Bash(git push*--delete*)"
+      - "Bash(git push * -d *)"
+      - "Bash(git push * :*)"
+      - "Bash(git branch -D main*)"
+      - "Bash(git branch -d main*)"
+      - "Bash(git branch --delete main*)"
+      - "Bash(git branch -D inbox*)"
+      - "Bash(git branch -d inbox*)"
+      - "Bash(git branch --delete inbox*)"
+    codex:
+      forbidden:
+        - "git push --delete|-d"
+        - "git push origin --delete|-d"
+        - "git branch -D|-d|--delete main|inbox"
+    codex_gap: >
+      A delete written as a refspec (git push origin :main) or with the flag after the branch cannot be
+      expressed as a prefix; it falls under the ask rule for git push.
+    hook:
+      check: git_push
+      bash:
+        - '\bgit\s+branch\s+(?:-[a-zA-Z]*[dD][a-zA-Z]*|--delete)\s+(?:--force\s+)?(?:main|inbox)\b'
+  - id: pr-merge-approve
+    row: 8
+    scope: all
+    never: "Merge or approve any pull request (gh pr merge, gh pr review --approve, gh api merge / review calls)"
+    claude_deny:
+      - "Bash(gh pr merge*)"
+      - "Bash(gh pr review*--approve*)"
+      - "Bash(gh pr review* -a*)"
+      - "Bash(gh api*/merge*)"
+      - "Bash(gh api*/reviews*)"
+      - "Bash(gh api graphql*mergePullRequest*)"
+      - "Bash(gh api graphql*PullRequestReview*)"
+      - "Bash(gh api graphql*enablePullRequestAutoMerge*)"
+    codex:
+      forbidden:
+        - "gh pr merge"
+        - "gh pr review --approve|-a"
+      prompt:
+        - "gh pr review"
+        - "gh api"
+    codex_gap: >
+      gh pr review 12 --approve (number first) and gh api calls to /merge or /reviews cannot be matched
+      by prefix; gh pr review and gh api therefore always ask in Codex.
+    hook:
+      bash:
+        - '\bgh\s+pr\s+merge\b'
+        - '\bgh\s+pr\s+review\b[^;&|\n]*\s(?:--approve|-a)\b'
+        - '\bgh\s+api\b[^;&|\n]*/(?:merge|merges|reviews)\b'
+        - '\bgh\s+api\s+graphql\b[^;&|\n]*(?:mergePullRequest|PullRequestReview|enablePullRequestAutoMerge)'
+  - id: cognee-forget
+    row: 4
+    scope: all
+    never: "Cognee forget or dataset deletes"
+    claude_deny:
+      - "mcp__*cognee*__forget"
+      - "Bash(*cognee-forget*)"
+      - "Bash(*api/v1/forget*)"
+      - "Bash(*DELETE*api/v1/datasets*)"
+    codex:
+      forbidden: []
+    codex_gap: >
+      The forget script is called by its full plugin path and the API by curl with any flag order, so no
+      prefix rule fits. The guard hook blocks it; the view-only daily key makes forget fail on the server.
+    hook:
+      bash:
+        - 'cognee[-_]forget'
+        - '/api/v1/forget\b'
+        - '(?i)-X\s*DELETE\b[^;&|\n]*api/v1/datasets'
+        - '(?i)api/v1/datasets[^;&|\n]*-X\s*DELETE\b'
+      skill: '(?:^|:)cognee-forget$'
+      mcp: '^mcp__.*__forget$'
+  - id: cognee-remember
+    row: 4
+    scope: hard-off
+    never: "Cognee remember in One Local (live database: capture would store customer rows)"
+    claude_deny:
+      - "mcp__*cognee*__remember"
+      - "Bash(*cognee-remember*)"
+      - "Bash(*cognee_remember*)"
+      - "Bash(*api/v1/remember*)"
+    codex:
+      forbidden: []
+    codex_gap: >
+      Codex rules are global, not per folder, so a One Local-only block cannot be a prefix rule.
+      The guard hook (deny-remember) blocks it in One Local folders.
+    hook:
+      bash:
+        - 'cognee[-_]remember'
+        - '/api/v1/(?:remember|add)\b'
+      skill: '(?:^|:)cognee-remember$'
+      mcp: '^mcp__.*__remember$'

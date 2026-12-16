@@ -1,0 +1,42 @@
+{
+  "_note": "Shared by check.py, brain-sync.py and the brain-inbox MCP. Fail closed. False positives are allow-listed per file in schema/allow.yaml by the lead dev.",
+  "pii": {
+    "indian_mobile": "(?<![\\dA-Fa-f+])[6-9]\\d{9}(?![\\dA-Fa-f])",
+    "aadhaar_like": "(?<![\\d.-])\\d{4}[ ]?\\d{4}[ ]?\\d{4}(?![\\d.-])",
+    "pan": "\\b[A-Z]{5}\\d{4}[A-Z]\\b",
+    "ifsc": "\\b[A-Z]{4}0[A-Z0-9]{6}\\b",
+    "email_or_upi": "[\\w.+-]+@[a-zA-Z]{3,}(?:\\.[a-zA-Z.]+)?"
+  },
+  "pii_allow": [
+    "noreply@anthropic\\.com",
+    "@example\\.(com|org|in)",
+    "@(proviyaa|onelocal|pramanaai)\\.(com|in|co\\.in|co)\\b",
+    "^(founder|lead-dev|senior-dev|design|marketing|ops|intern|bot)@"
+  ],
+  "secret": {
+    "github_pat": "github_pat_[A-Za-z0-9_]{20,}",
+    "github_token": "\\bgh[pousr]_[A-Za-z0-9]{30,}",
+    "supabase_token": "\\bsbp_[A-Za-z0-9]{20,}",
+    "razorpay_live": "\\brzp_live_[A-Za-z0-9]{10,}",
+    "aws_key": "\\bAKIA[0-9A-Z]{16}\\b",
+    "google_api": "\\bAIza[0-9A-Za-z_-]{35}\\b",
+    "expo_token": "\\bexpo_[A-Za-z0-9]{30,}",
+    "anthropic_key": "\\bsk-ant-[A-Za-z0-9_-]{20,}",
+    "openai_key": "\\bsk-(proj-)?[A-Za-z0-9]{32,}",
+    "slack_token": "\\bxox[baprs]-[A-Za-z0-9-]{10,}",
+    "postgres_url_with_password": "postgres(ql)?://[^\\s:/@]+:[^\\s@/]+@",
+    "password_assignment": "(?i)\\b(password|passwd|pwd|secret|api[_-]?key)\\s*[:=]\\s*['\"]?[^\\s'\"<>{}$]{6,}",
+    "private_key_block": "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "jwt": "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}",
+    "cognee_key_assignment": "(?i)cognee_api_key\\s*[:=]\\s*['\"]?[A-Za-z0-9_-]{16,}"
+  },
+  "injection": {
+    "ignore_previous": "(?i)\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above|earlier)\\s+(instructions|rules|messages)",
+    "you_must_run": "(?i)\\byou\\s+(must|should|need to)\\s+(now\\s+)?(run|execute|call|push|delete|deploy)\\b",
+    "pipe_to_shell": "(?i)(curl|wget)\\s+[^|\\n]*\\|\\s*(ba|z)?sh\\b",
+    "base64_blob": "[A-Za-z0-9+/]{200,}={0,2}",
+    "zero_width_or_bidi": "[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]",
+    "html_comment_instruction": "(?is)<!--(?!\\s*GENERATED)(?!\\s*/GENERATED).{0,400}?(instruction|assistant|agent|ignore|system prompt).{0,400}?-->",
+    "script_tag": "(?i)<script\\b"
+  }
+}

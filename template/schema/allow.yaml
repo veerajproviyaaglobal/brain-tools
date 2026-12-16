@@ -1,0 +1,3 @@
+# Allow-list for false positives of the PII / secret patterns (plan 14.4). Lead dev only.
+# <file path>: [regex that matches the allowed text]
+"*": []

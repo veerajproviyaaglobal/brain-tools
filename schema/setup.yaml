@@ -1,0 +1,22 @@
+# Pins and fixed values for brain-setup and brain-doctor (plan 8.1, 8.2, 13).
+version: 1
+plugins:
+  claude:
+    name: cognee-memory
+    marketplace: cognee
+    marketplace_repo: topoteretes/cognee-integrations
+    pinned: "1.8.14"          # plan 13: Claude Code plugin v1.8.14
+  codex:
+    name: cognee
+    marketplace: cognee
+    marketplace_repo: topoteretes/cognee-integrations
+    pinned: null              # not fixed by the plan yet (this Mac has 1.8.2); doctor shows – until set
+# Files brain-setup keeps out of git in every project repo (.git/info/exclude, never .gitignore)
+git_exclude:
+  - ".envrc"
+  - ".brain-state.json"
+  - ".claude/settings.local.json"
+# Env for folders with recall off: BRAIN and personal folders, a public website repo (plan 13.2)
+recall_off_env:
+  COGNEE_CAPTURE: "false"
+  COGNEE_RECALL_MIN_PROMPT_CHARS: "100000"

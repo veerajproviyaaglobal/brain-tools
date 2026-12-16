@@ -1,0 +1,19 @@
+# schema/lanes.yaml: lanes, owners, deciders, deputy, access defaults (plan 6.1).
+# Roles, not names. access-matrix.yaml in org-brain maps roles to GitHub accounts.
+version: 1
+deputy: senior-dev            # approves development and ops cards when the lead dev is away (Q10)
+deputy_lanes: [development, ops]
+lanes:
+  product:     { owner: founder,  decider: founder,  access: team, path: wiki/product/ }
+  development: { owner: lead-dev, decider: lead-dev, access: team, path: wiki/development/ }
+  design:      { owner: design,   decider: lead-dev, access: team, path: wiki/design/ }
+  business:    { owner: founder,  decider: founder,  access: team, path: wiki/business/ }
+  marketing:   { owner: marketing, decider: founder, access: team, path: wiki/marketing/ }
+  ops:         { owner: lead-dev, decider: lead-dev, access: team, path: wiki/ops/ }
+  legal:       { owner: founder,  decider: founder,  access: team, path: wiki/legal/ }
+  people:      { owner: founder,  decider: founder,  access: team, path: wiki/people/ }
+  research:    { owner: lead-dev, decider: lead-dev, access: team, path: wiki/research/ }
+sublanes: {}
+# External people (outsourced designer, agency, freelance marketer): GitHub logins allowed to PROPOSE
+# through propose_decision. Every card from them arrives as kind: proposal (plan 7.8).
+external: []

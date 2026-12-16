@@ -1,0 +1,32 @@
+# gitleaks config: the default rules plus Proviyaa's own (plan 14.4).
+title = "proviyaa brain"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cognee-api-key-assignment"
+description = "Cognee API key written into a file"
+regex = '''(?i)cognee_api_key\s*[:=]\s*['"]?[A-Za-z0-9_-]{16,}'''
+
+[[rules]]
+id = "supabase-access-token"
+description = "Supabase personal access token"
+regex = '''\bsbp_[A-Za-z0-9]{20,}'''
+
+[[rules]]
+id = "razorpay-live-key"
+description = "Razorpay live key"
+regex = '''\brzp_live_[A-Za-z0-9]{10,}'''
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "Postgres connection string with a password"
+regex = '''postgres(ql)?://[^\s:/@]+:[^\s@/]+@'''
+
+[[rules]]
+id = "expo-token"
+description = "Expo access token"
+regex = '''\bexpo_[A-Za-z0-9]{30,}'''
+
+[allowlist]
+paths = ['''(^|/)\.brain-tools/''']
