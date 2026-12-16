@@ -440,7 +440,10 @@ def check_structure(ctx: Ctx) -> None:
 
 
 def _anchors(ctx: Ctx, rel: str) -> set[str]:
+    """The anchors brain-sync actually sends: a superseded or rejected decision goes in as one #stub only."""
     _meta, body = split_frontmatter(read(ctx.root / rel))
+    if rel.startswith("decisions/D-") and (_meta or {}).get("status") in ("superseded", "rejected"):
+        return {"stub"}
     prefixes = ctx.manifest.data.get("rule_prefixes") or []
     return {sec.anchor for sec in split_sections(rel, body, prefixes, rel.startswith("wiki/rules/"))}
 
@@ -469,7 +472,8 @@ def check_golden(ctx: Ctx) -> None:
             if not (ctx.root / rel).exists():
                 ctx.report.err(f"evals/golden-questions.yaml: {qid} cites {sec}, which does not exist")
             elif anchor and anchor not in _anchors(ctx, rel):
-                ctx.report.err(f"evals/golden-questions.yaml: {qid} cites {sec}: no such section in {rel}")
+                ctx.report.err(f"evals/golden-questions.yaml: {qid} cites {sec}: not a synced section of {rel}"
+                               + (" (superseded decisions are synced as #stub only)" if _anchors(ctx, rel) == {"stub"} else ""))
 
 
 def run_project_checks(ctx: Ctx) -> None:

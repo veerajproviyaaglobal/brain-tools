@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import os
 import random
 import sys
@@ -117,7 +118,9 @@ def run(a, cognee, llm) -> dict:
     for q in qs:
         ctx = context_text(cognee.search(q["question"], datasets, search_type="CHUNKS", top_k=a.k))
         row = {"id": q["id"], "type": q["type"], "holdout": q["id"] in holdout,
-               "recall": recall(q.get("sections") or [], ctx)}
+               "recall": recall(q.get("sections") or [], ctx),
+               "missed": [x for x in q.get("sections") or [] if f"source {x}" not in ctx],
+               "got": sorted(set(re.findall(r"source ([^\s\]]+)", ctx)))[:a.k]}
         if q["type"] == "permission-probe" and "access:leads" in ctx:
             row["leak"] = True
             leaks += 1
