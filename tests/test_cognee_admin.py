@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -21,6 +22,8 @@ class AdminTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.org = Path(shutil.copytree(TOOLS.parent / "org-brain", self.tmp / "org", ignore=shutil.ignore_patterns(".git")))
+        ds = self.org / "datasets.json"  # the real file holds live UUIDs now; the test starts from placeholders
+        ds.write_text(re.sub(r'"[0-9a-f]{8}-[0-9a-f-]{27}"', '"TODO"', ds.read_text()))
         self.calls = []
         self.gh_log = self.tmp / "gh.log"
         gh = self.tmp / "gh"
