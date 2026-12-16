@@ -84,8 +84,8 @@ rules:
   - id: pr-merge-approve
     row: 8
     scope: all
-    never: "Merge or approve any pull request (gh pr merge, gh pr review --approve, gh api merge / review calls)"
-    claude_deny:
+    never: "Merge or approve a pull request WITHOUT the person's yes in this chat (lead, 17 Dec 2026: anyone on the team may merge; an agent asks first)"
+    claude_ask:
       - "Bash(gh pr merge*)"
       - "Bash(gh pr review*--approve*)"
       - "Bash(gh pr review* -a*)"
@@ -95,21 +95,12 @@ rules:
       - "Bash(gh api graphql*PullRequestReview*)"
       - "Bash(gh api graphql*enablePullRequestAutoMerge*)"
     codex:
-      forbidden:
-        - "gh pr merge"
-        - "gh pr review --approve|-a"
       prompt:
+        - "gh pr merge"
         - "gh pr review"
         - "gh api"
     codex_gap: >
-      gh pr review 12 --approve (number first) and gh api calls to /merge or /reviews cannot be matched
-      by prefix; gh pr review and gh api therefore always ask in Codex.
-    hook:
-      bash:
-        - '\bgh\s+pr\s+merge\b'
-        - '\bgh\s+pr\s+review\b[^;&|\n]*\s(?:--approve|-a)\b'
-        - '\bgh\s+api\b[^;&|\n]*/(?:merge|merges|reviews)\b'
-        - '\bgh\s+api\s+graphql\b[^;&|\n]*(?:mergePullRequest|PullRequestReview|enablePullRequestAutoMerge)'
+      Codex asks before every gh pr merge, gh pr review and gh api call; the person's yes is the approval.
   - id: cognee-forget
     row: 4
     scope: all

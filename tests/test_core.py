@@ -245,7 +245,7 @@ class CheckTests(unittest.TestCase):
 
     def test_contract_must_be_verbatim(self):
         p = self.brain / "AGENTS.md"
-        p.write_text(p.read_text().replace("never approve a PR", "approve PRs when sure"))
+        p.write_text(p.read_text().replace("only when the human says so in this chat", "whenever it looks done"))
         code, out = run_check(self.brain, "--no-write")
         self.assertEqual(code, 1)
         self.assertIn("verbatim", out)

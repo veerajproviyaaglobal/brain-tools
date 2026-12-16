@@ -53,7 +53,8 @@ Built from the Proviyaa brain template v1.0 (`brain-tools`).
    If you are not the decider in lanes.yaml, set kind: proposal. Business/Legal money, contract or
    personal detail → access: leads (route to restricted-brain).
 6. PUSH only when the human says yes in this chat (a cloud session may push its own session branch only).
-   NEVER push to main, never merge, never approve a PR, never edit decisions/ directly: the inbox feeds it.
+   NEVER push to main or force push. Merge or approve a PR only when the human says so in this chat.
+   Never edit decisions/ directly: the inbox feeds it.
 7. NEVER write project facts into tool-local memory (Claude MEMORY.md, Codex memories, ChatGPT memory)
    and never call Cognee remember for project facts.
 8. NEVER put secrets, keys, customer/rider/partner personal data (phones, Aadhaar, PAN, UPI, emails,

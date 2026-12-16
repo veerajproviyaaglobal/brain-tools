@@ -941,6 +941,8 @@ def main(argv=None) -> int:
         write_json(Path(a.json), out)
     else:
         print(json.dumps(out, indent=2))
+    for e in out["errors"]:  # always visible in the job log, not only in the JSON file
+        print(f"::error::decision-scan: {e}", file=sys.stderr)
     return 1 if out["errors"] else 0
 
 

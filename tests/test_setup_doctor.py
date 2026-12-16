@@ -219,7 +219,8 @@ class SetupTests(unittest.TestCase):
         s = json.loads((self.w.app / ".claude" / "settings.local.json").read_text())
         ids = json.loads(s["env"]["COGNEE_PLUGIN_READ_DATASET_IDS"])
         self.assertEqual(ids, [self.w.ds["projects"]["onelocal"]["brain"], self.w.ds["projects"]["onelocal"]["sessions"], self.w.ds["org"]])
-        self.assertIn("Bash(gh pr merge*)", s["permissions"]["deny"])
+        self.assertIn("Bash(gh pr merge*)", s["permissions"]["ask"])  # lead 17 Dec: merges ask, never denied
+        self.assertNotIn("Bash(gh pr merge*)", s["permissions"]["deny"])
         self.assertIn("mcp__*cognee*__remember", s["permissions"]["deny"])
         cx = json.loads((self.w.cx_brain / ".claude" / "settings.local.json").read_text())
         self.assertNotIn("mcp__*cognee*__remember", cx["permissions"]["deny"])
@@ -337,11 +338,11 @@ class DoctorTests(unittest.TestCase):
     def test_missing_guard(self):
         sp = self.w.app / ".claude" / "settings.local.json"
         s = json.loads(sp.read_text())
-        s["permissions"]["deny"].remove("Bash(gh pr merge*)")
+        s["permissions"]["deny"].remove("Bash(git push*--force*)")
         sp.write_text(json.dumps(s))
         code, out = self.w.doctor()
         self.assertEqual(code, 1)
-        self.assertTrue(any("✘" in r and "gh pr merge" in r for r in rows(out, "guards + hooks")), out)
+        self.assertTrue(any("✘" in r and "--force" in r for r in rows(out, "guards + hooks")), out)
 
     def test_inline_comment_in_global_env(self):
         envp = self.w.home / ".cognee" / ".env"
@@ -383,9 +384,9 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.bash(app, "git push origin HEAD:main"), 2)
         self.assertEqual(self.bash(app, "git push --force origin feat"), 2)
         self.assertEqual(self.bash(app, "git push origin --delete old"), 2)
-        self.assertEqual(self.bash(app, "gh pr merge 12 --squash"), 2)
-        self.assertEqual(self.bash(app, "gh pr review 12 --approve"), 2)
-        self.assertEqual(self.bash(app, "gh api repos/o/r/pulls/3/merge -X PUT"), 2)
+        # lead 17 Dec: merges and approvals are no longer blocked (Claude Code asks via permissions.ask)
+        self.assertEqual(self.bash(app, "gh pr merge 12 --squash"), 0)
+        self.assertEqual(self.bash(app, "gh pr review 12 --approve"), 0)
         self.assertEqual(self.bash(app, "git status && git log -1"), 0)
         with self.w.patched_env():
             git(app, "checkout", "-q", "-b", "feat")
@@ -449,7 +450,7 @@ class RenderTests(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             render.main(["codex-rules"])
-        self.assertIn('prefix_rule(pattern = ["gh", "pr", "merge"], decision = "forbidden"', buf.getvalue())
+        self.assertIn('prefix_rule(pattern = ["gh", "pr", "merge"], decision = "prompt"', buf.getvalue())
 
     def test_global_block_has_no_inline_comments(self):
         import setuplib
