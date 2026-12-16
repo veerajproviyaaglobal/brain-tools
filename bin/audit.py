@@ -70,6 +70,7 @@ def load_config(path: str | Path) -> dict:
             "kind": r.get("kind", "brain"),          # brain | org | restricted | code
             "restricted": bool(r.get("restricted", r.get("kind") == "restricted")),
             "token_env": r.get("token_env", "GITHUB_TOKEN"),
+            "bot_token_env": r.get("bot_token_env"),  # writes for this repo (another account needs its own App token)
             "mirror": rp(r.get("mirror")),
             "brain": r.get("brain"),                 # code repos: which project brain their cards belong to
             "project": r.get("project"),

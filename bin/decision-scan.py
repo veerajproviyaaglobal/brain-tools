@@ -431,7 +431,8 @@ class Scanner:
 
     def writer(self, repo: dict):
         if repo["name"] not in self._writers:
-            self._writers[repo["name"]] = (GhWriter(repo, self.gh(self.cfg["bot_token_env"])) if self.online(repo)
+            # each repo is written with its own account's App token: one installation cannot reach another account
+            self._writers[repo["name"]] = (GhWriter(repo, self.gh(repo.get("bot_token_env") or self.cfg["bot_token_env"])) if self.online(repo)
                                            else GitWriter(repo, self.cfg["out_dir"], self.cfg["bot"]))
         return self._writers[repo["name"]]
 
