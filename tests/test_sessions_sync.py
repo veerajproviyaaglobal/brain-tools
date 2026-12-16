@@ -84,6 +84,14 @@ class SessionsSyncTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("no dataset UUID", out)
 
+    def test_org_cards_skipped_not_failed(self):
+        fake = Fake({})
+        code, out = self.go({"sessions": [{"dataset": "global-sessions", "name": "card-1", "text": "t"},
+                                          {"dataset": "onelocal-sessions", "name": "card-2", "text": "u"}]}, fake)
+        self.assertEqual(code, 0)
+        self.assertIn("skipped global-sessions", out)
+        self.assertEqual([c for c in fake.calls if c[0] == "add"], [("add", "U-OL", ["card-2.md"])])
+
     def test_restricted_refused(self):
         with self.assertRaises(ss.SyncError):
             ss.plan({"sessions": [{"dataset": "proviyaa-restricted", "name": "card-1", "text": "t"}]}, {}, None)

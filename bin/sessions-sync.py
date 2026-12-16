@@ -95,6 +95,14 @@ def run(a, client) -> dict:
     uuids = slug_to_uuid(reg)
     slugs = {it["dataset"] for it in scan.get("sessions", [])} | {f["dataset"] for f in scan.get("forget", [])}
     slugs |= set(uuids) if a.sweep_all else set()
+    # The org brain has no sessions dataset by design (only projects do): its pending cards wait in the
+    # confirm PR alone. Skip them with a note; a missing PROJECT sessions dataset is still an error.
+    no_sessions_by_design = sorted(s for s in slugs if s in ("global-sessions", "org-sessions"))
+    if no_sessions_by_design:
+        print(f"sessions-sync: skipped {', '.join(no_sessions_by_design)} (the org brain has no sessions dataset)")
+        slugs -= set(no_sessions_by_design)
+        scan = {**scan, "sessions": [i for i in scan.get("sessions", []) if i["dataset"] in slugs],
+                "forget": [f for f in scan.get("forget", []) if f["dataset"] in slugs]}
     missing = [s for s in slugs if not uuids.get(s) or uuids[s].startswith("TODO")]
     if missing:
         raise SyncError("no dataset UUID in datasets.json for: " + ", ".join(sorted(missing)))
