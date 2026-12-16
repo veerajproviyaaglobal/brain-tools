@@ -147,10 +147,17 @@ class Cognee:
             raise CogneeError("forget_item needs both dataset_id and data_id")
         return self._call("POST", "/api/v1/forget", {"dataId": data_id, "datasetId": dataset_id})
 
-    def improve(self, dataset_id: str, review_conflicts: bool = True, build_index: bool = True):
-        return self._call("POST", "/api/v1/improve", {"datasetId": dataset_id, "runInBackground": False,
-                                                      "reviewConflicts": review_conflicts,
-                                                      "buildGlobalContextIndex": build_index})
+    def improve(self, dataset_id: str, review_conflicts: bool = True, build_index: bool = True,
+                timeout_s: int = 1800):
+        # A big brain (One Local: ~1,400 items) takes many minutes. One long call, no retry:
+        # a retry after a timeout would start a second improve run on the server.
+        saved, self.timeout = self.timeout, max(self.timeout, timeout_s)
+        try:
+            return self._call("POST", "/api/v1/improve", {"datasetId": dataset_id, "runInBackground": False,
+                                                          "reviewConflicts": review_conflicts,
+                                                          "buildGlobalContextIndex": build_index}, retries=0)
+        finally:
+            self.timeout = saved
 
     # --------------------------------------------------------------- search ---
     def search(self, query: str, dataset_ids: list[str], search_type: str = "CHUNKS", top_k: int = 5,

@@ -18,6 +18,7 @@ spec.loader.exec_module(adm)
 SECRET = "sk-agentkey-" + "Q" * 24
 
 
+@unittest.skipUnless((TOOLS.parent / "org-brain").is_dir(), "needs org-brain next to brain-tools (the lead's workspace)")
 class AdminTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
