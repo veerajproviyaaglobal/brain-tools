@@ -279,7 +279,9 @@ def step_project_env(ctx: Ctx) -> None:
 def step_mcp(ctx: Ctx) -> None:
     m = ctx.machine.data
     cog = m.get("cognee_mcp_url") or "<cognee-mcp-url: plan 13.4, test first (Q6)>"
-    inbox = m.get("brain_inbox_url") or "<brain-inbox-url: not deployed yet>"
+    base = (m.get("brain_inbox_url") or "").rstrip("/")
+    # the MCP endpoint is <base>/mcp; machine.yaml keeps the bare deployment address
+    inbox = (base if base.endswith("/mcp") else base + "/mcp") if base else "<brain-inbox-url: not deployed yet>"
     print("    Run yourself (each needs your login, OAuth in the browser):")
     print(f"      claude mcp add --scope user --transport http cognee {cog}")
     print(f"      claude mcp add --scope user --transport http brain-inbox {inbox}")
