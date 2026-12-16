@@ -137,7 +137,7 @@ def main(argv=None) -> int:
     ap.add_argument("--org-brain", required=True)
     ap.add_argument("--runner", required=True, help="OWNER/brain-runner")
     ap.add_argument("--apply", action="store_true")
-    ap.add_argument("--key-env", default="COGNEE_ADMIN_API_KEY")
+    ap.add_argument("--key-env", default="COGNEE_API_KEY", help="env name of the admin key; also read from ~/.cognee/.env")
     ap.add_argument("--keys-dir", default=str(Path.home() / ".proviyaa-brain/keys"))
     a = ap.parse_args(argv)
     org = Path(a.org_brain)
@@ -146,7 +146,10 @@ def main(argv=None) -> int:
     if not a.apply:
         print("\nPlan only. Run again with --apply, signed in as an admin, after the lead's yes.")
         return 0
-    if not os.environ.get(a.key_env):
+    from cognee import _dotenv
+    if not os.environ.get(a.key_env) and _dotenv().get(a.key_env):
+        print(f"Using {a.key_env} from ~/.cognee/.env (not shown).")
+    elif not os.environ.get(a.key_env):
         if not sys.stdin.isatty():
             raise SystemExit(f"{a.key_env} is not set and there is no terminal to ask for it")
         os.environ[a.key_env] = getpass.getpass("Cognee ADMIN key (hidden, not stored): ")
