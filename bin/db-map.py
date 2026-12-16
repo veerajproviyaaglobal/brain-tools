@@ -1129,6 +1129,18 @@ def merge_notes(path: Path, s: Schema) -> int:
     return added
 
 
+def source_commit(sources: list[str]) -> str | None:
+    """The last commit that touched the source, when it is one path inside a git repo. lint.py compares
+    source_sha with exactly this, so a page only shows as drifted when its source really changed."""
+    if len(sources) != 1:
+        return None
+    p = Path(sources[0]).expanduser().resolve()
+    cwd = p if p.is_dir() else p.parent
+    r = subprocess.run(["git", "-C", str(cwd), "log", "-1", "--format=%H", "--", str(p)],
+                       capture_output=True, text=True)
+    return r.stdout.strip() or None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--project", required=True)
@@ -1147,7 +1159,7 @@ def main(argv=None) -> int:
 
     files, seeds = collect_inputs(args.source, args.kind)
     texts = [f.read_text(encoding="utf-8", errors="replace") for f in files]
-    sha = hashlib.sha1("".join(texts).encode("utf-8")).hexdigest()
+    sha = source_commit(args.source) or hashlib.sha1("".join(texts).encode("utf-8")).hexdigest()
     if args.kind == "prisma":
         s = Schema()
         for t in texts:
