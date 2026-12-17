@@ -183,6 +183,11 @@ def check_decisions(ctx: Ctx) -> None:
             r.err(f"{rel}: an accepted decision names confirmed_by (who approved, where)")
         if st == "superseded" and not (meta.get("superseded_by") and meta.get("valid_to")):
             r.err(f"{rel}: a superseded decision needs superseded_by and valid_to")
+        t_errs, t_warns = cardlib.temporal_problems(meta, None, st == "accepted", today())
+        for e in t_errs:
+            r.err(f"{rel}: {e}")
+        for w in t_warns:
+            r.warn(f"{rel}: {w}")
         if meta.get("lane") and meta["lane"] not in lanes:
             r.err(f"{rel}: lane {meta['lane']!r} is not in schema/lanes.yaml")
         if meta.get("decider") and meta["decider"] not in ROLES:
@@ -331,12 +336,16 @@ def check_ingest(ctx: Ctx) -> None:
 def check_cards(ctx: Ctx, only: list[str] | None = None) -> list:
     inbox = ctx.root / "inbox"
     paths = [Path(x) for x in only] if only else sorted(p for p in inbox.glob("*.md") if p.name != "_TEMPLATE.md")
+    known = set(ctx.decisions) or {p.stem for p in (ctx.root / "decisions").glob("D-*.md")}
     out = []
     for p in paths:
         c = cardlib.parse_card(p.name, read(p))
-        cardlib.validate(c, ctx.lanes, ctx.manifest.project, ctx.manifest.restricted, ctx.lanes.get("external"))
+        cardlib.validate(c, ctx.lanes, ctx.manifest.project, ctx.manifest.restricted, ctx.lanes.get("external"),
+                         known_ids=known, today=today())
         for e in c.errors:
             ctx.report.err(f"inbox/{p.name}: {e}")
+        for w in c.warnings:
+            ctx.report.warn(f"inbox/{p.name}: {w}")
         out.append(c)
     if not only and not (inbox / "_TEMPLATE.md").exists():
         ctx.report.err("inbox/_TEMPLATE.md is missing (contract rule 5 points to it)")

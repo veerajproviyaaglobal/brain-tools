@@ -5,7 +5,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from brainlib import load_json, scan_text, split_frontmatter
+import datetime as dt
+
+from brainlib import DECISION_ID, load_json, scan_text, split_frontmatter
 
 SPEC = load_json("card.json")
 _BODY_FIELDS = {"decision": "decision", "why": "why", "rejected": "rejected"}
@@ -19,6 +21,7 @@ class Card:
     fields: dict = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def ulid(self) -> str:
@@ -28,6 +31,45 @@ class Card:
     @property
     def ok(self) -> bool:
         return not self.errors
+
+
+_ISO = re.compile(r"^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(:\d{2})?Z)?$")
+
+
+def _iso_day(v) -> dt.date | None:
+    m = _ISO.match(str(v))
+    if not m:
+        return None
+    try:
+        return dt.date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def temporal_problems(f: dict, known_ids: set[str] | None, active: bool, today: dt.date) -> tuple[list[str], list[str]]:
+    """valid_from / valid_to / superseded_by / confirmed on a card or decision (P6.7). Returns (errors, warnings).
+    known_ids None skips the existence check for superseded_by (the nightly scan has no decision list)."""
+    errs, warns, days = [], [], {}
+    for key in ("valid_from", "valid_to"):
+        v = f.get(key)
+        if v in (None, ""):
+            continue
+        days[key] = _iso_day(v)
+        if days[key] is None:
+            errs.append(f"{key}: {v!r} is not an ISO date (YYYY-MM-DD or UTC ISO-8601)")
+    if days.get("valid_from") and days.get("valid_to") and days["valid_to"] < days["valid_from"]:
+        errs.append(f"valid_to {f['valid_to']} is before valid_from {f['valid_from']}")
+    sup = f.get("superseded_by")
+    if sup not in (None, "", []):
+        if not isinstance(sup, str) or not DECISION_ID.fullmatch(sup):
+            errs.append(f"superseded_by: {sup!r} must be one decision ID (D-OL-042)")
+        elif known_ids is not None and sup not in known_ids and not sup.startswith("D-ORG-"):
+            errs.append(f"superseded_by names {sup}, which does not exist")
+    if "confirmed" in f and f["confirmed"] is not None and not isinstance(f["confirmed"], bool):
+        errs.append(f"confirmed: {f['confirmed']!r} must be true or false")
+    if active and days.get("valid_to") and days["valid_to"] < today:
+        warns.append(f"valid_to {f['valid_to']} has passed but it is still active: supersede it or extend valid_to")
+    return errs, warns
 
 
 def parse_body(body: str) -> dict:
@@ -58,7 +100,8 @@ def parse_card(path: str, text: str) -> Card:
 
 
 def validate(card: Card, lanes: dict | None, project: str | None, restricted_repo: bool = False,
-             external_ids: list[str] | None = None) -> Card:
+             external_ids: list[str] | None = None, known_ids: set[str] | None = None,
+             today: dt.date | None = None) -> Card:
     """Check a card. Mutates card.fields to force kind: proposal where the plan requires it."""
     f = card.fields
     if card.errors:
@@ -89,6 +132,9 @@ def validate(card: Card, lanes: dict | None, project: str | None, restricted_rep
     for ref in (f.get("supersedes") or []):
         if not re.match(r"^[A-Z]{1,5}(-[A-Z0-9]+)+$", str(ref)):
             card.errors.append(f"supersedes: {ref!r} is not a decision, rule or page ID (D-OL-042, REF-3, CX-BRAND)")
+    t_errs, t_warns = temporal_problems(f, known_ids, not f.get("superseded_by"), today or dt.date.today())
+    card.errors += t_errs
+    card.warnings += t_warns
     lanes_map = (lanes or {}).get("lanes", {})
     if lanes_map and f.get("lane") and f["lane"] not in lanes_map:
         card.errors.append(f"lane {f['lane']!r} is not in schema/lanes.yaml")

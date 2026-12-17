@@ -13,6 +13,8 @@ affects: []               # rule IDs, page IDs, components, e.g. [REF-3, OL-STAT
 tool: claude-code         # claude-code | codex | claude-ai | chatgpt | cursor | gemini | other
 session: ""               # session or transcript link, if any
 decided_at: ""            # UTC ISO-8601, e.g. 2026-12-16T05:02:00Z
+# optional (P6.7): valid_from / valid_to: ISO date, valid_to >= valid_from; superseded_by: an existing decision ID;
+# confirmed: true | false. check.py warns when valid_to has passed and nothing supersedes the card.
 ---
 ## Decision
 What was decided, in one or two sentences.

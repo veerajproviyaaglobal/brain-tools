@@ -22,7 +22,11 @@
     "session",
     "dedupe_key",
     "brand_wide",
-    "sublane"
+    "sublane",
+    "valid_from",
+    "valid_to",
+    "superseded_by",
+    "confirmed"
   ],
   "enums": {
     "kind": [
@@ -68,5 +72,6 @@
     "sublane": 60
   },
   "filename": "^\\d{4}-\\d{2}-\\d{2}T\\d{4}Z_[a-z0-9-]+_[0-9A-Za-z]{6,32}\\.md$",
-  "brand_terms": "(?i)\\b(logo|brand(ing)?|palette|brand colou?rs?|typeface|font|tone of voice|wordmark|monogram)\\b"
+  "brand_terms": "(?i)\\b(logo|brand(ing)?|palette|brand colou?rs?|typeface|font|tone of voice|wordmark|monogram)\\b",
+  "_temporal_note": "valid_from / valid_to: ISO date (YYYY-MM-DD) or UTC ISO-8601; valid_to >= valid_from. superseded_by: an existing decision ID. confirmed: true or false. A card whose valid_to has passed and that names no superseded_by is warned (P6.7)."
 }
