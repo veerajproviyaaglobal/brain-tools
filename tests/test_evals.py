@@ -99,6 +99,29 @@ class EvalTests(unittest.TestCase):
         res = ev.run(self.args("--retrieval-only", "--x"), FakeCognee({}), None)
         self.assertEqual([r["id"] for r in res["rows"]], ["G-001", "G-002"])
 
+    def test_questions_file_outside_repo(self):
+        hidden = self.tmp / "hidden.yaml"  # same format, no holdout: key: every question is holdout
+        hidden.write_text("version: 1\nproject: testx\nquestions:\n  - id: H-001\n    type: single-fact\n"
+                          "    question: Secret one?\n    expect: [x]\n    sections: [wiki/a.md#b]\n"
+                          "  - id: H-002\n    type: single-fact\n    question: Secret two?\n    expect: [y]\n"
+                          "    sections: [wiki/c.md#d]\n")
+        ctx = {"Secret one?": "[A | source wiki/a.md#b]"}
+        a = self.args("--retrieval-only")
+        a.questions, a.holdout_only = str(hidden), True
+        res = ev.run(a, FakeCognee(ctx), None)
+        self.assertEqual([r["id"] for r in res["rows"]], ["H-001", "H-002"])
+        self.assertTrue(all(r["holdout"] for r in res["rows"]))
+        self.assertEqual(res["recall_at_k"], 50.0)
+        md = ev.render_md(res, [])
+        self.assertNotIn("Secret", md + json.dumps(res))  # IDs only, never the question text
+        a.questions, a.holdout_only = None, True  # without --questions, --holdout-only still reads the repo file
+        self.assertEqual([r["id"] for r in ev.run(a, FakeCognee({}), None)["rows"]], ["G-003"])
+
+    def test_questions_file_missing(self):
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), \
+                __import__("contextlib").redirect_stderr(io.StringIO()):
+            ev.main(["--brain", str(self.brain), "--dataset-id", "DS", "--questions", str(self.tmp / "nope.yaml")])
+
     def test_md(self):
         res = ev.run(self.args("--retrieval-only"), FakeCognee({}), None)
         self.assertIn("| G-003 (holdout) | permission-probe | – | – |", ev.render_md(res, []))
