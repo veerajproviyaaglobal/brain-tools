@@ -403,6 +403,35 @@ class SyncTests(unittest.TestCase):
         self.fake.fail_cognify = False
         self.assertEqual(self.run_sync()[0], 0)  # the next run retries and heals
 
+    def test_check_failure_puts_error_first(self):
+        out = "".join(f"  warn  wiki/p{i}.md: review due since 2026-01-01\n" for i in range(80))
+        out += "FAILED: 1 problem(s) in brain\n  error wiki/x.md: broken link to y.md\n"
+        text = sync.check_failure_text(out)
+        self.assertTrue(text.startswith("FAILED: 1 problem(s)"), text)
+        self.assertEqual(text.splitlines()[1], "  error wiki/x.md: broken link to y.md")
+        self.assertIn("80 warning(s), last 5", text)
+        self.assertLess(len(text), 600)
+
+    def test_failing_check_error_first_in_json(self):
+        fake_out = "".join(f"  warn  wiki/p{i}.md: long warning {'w' * 60}\n" for i in range(60))
+        fake_out += "FAILED: 1 problem(s) in brain\n  error wiki/x.md: broken link\n"
+        real_run = sync.subprocess.run
+
+        def fake_run(cmd, *a, **kw):
+            if any(str(c).endswith("check.py") for c in cmd):
+                return subprocess.CompletedProcess(cmd, 1, stdout=fake_out, stderr="")
+            return real_run(cmd, *a, **kw)
+        sync.subprocess.run = fake_run
+        try:
+            code, out = self.run_sync("--json")
+        finally:
+            sync.subprocess.run = real_run
+        self.assertEqual(code, 1)
+        err = json.loads(out)["error"].splitlines()
+        self.assertTrue(err[0].startswith("check.py failed"), err[0])
+        self.assertEqual(err[1:3], ["FAILED: 1 problem(s) in brain", "  error wiki/x.md: broken link"])
+        self.assertFalse(self.fake.calls)  # nothing synced
+
     def test_forget_cap_and_manifest_change(self):
         self.run_sync()
         for lane in ("design", "marketing", "legal", "research", "business", "ops"):
