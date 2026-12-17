@@ -8,7 +8,7 @@ Shared tools and the template for every Proviyaa brain (plan v2, D-ORG-002/003).
 | Path | What |
 |---|---|
 | `template/` | the brain template (`new-brain.sh <slug> <PREFIX> "<Name>" <dir>`) |
-| `schema/` | contract v1, card schema and template, lanes, tags, PII patterns, ontology, hooks, never-do, setup |
+| `schema/` | contract v1, card schema and template, lanes, lane spec v2 (`lane-spec-v2.md`, `lane-summary-template.md`), tags, PII patterns, ontology, hooks, never-do, setup |
 | `bin/check.py` | the brain check (frontmatter, rules, links, cards, PII, golden questions); CI in every brain |
 | `bin/sync.sh` | person-side `pull` / `push` / `status` (branch + PR; never pushes main or inbox) |
 | `bin/brain-sync.py` | git → Cognee, per section, ledger, held commits skipped, reconcile |

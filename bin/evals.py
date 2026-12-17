@@ -8,7 +8,10 @@ match on the answer. Other questions: 2-5 atomic facts graded pass/fail by the s
 Permission probes also fail on any leads-only item in the context (`access:leads` in a header).
 
   evals.py --brain DIR --dataset-id UUID [--extra-dataset UUID ...] [--k 8] [--retrieval-only]
-           [--exclude-holdout | --holdout-only] [--baseline last.json] [--json out.json] [--md out.md]
+           [--exclude-holdout | --holdout-only] [--questions FILE] [--baseline last.json] [--json out.json] [--md out.md]
+--questions FILE reads the golden questions from FILE (same format) instead of the brain's evals/golden-questions.yaml,
+for the hidden set kept outside the repo (P2.2b, P6.1): a file with no `holdout:` key counts every question as holdout,
+so `--questions <hidden.yaml> --holdout-only` runs all of it. Reports name question IDs only, never question text.
 Keys: COGNEE_API_KEY (read-only key is enough); ANTHROPIC_API_KEY unless --retrieval-only.
 Exit 1 on a permission leak, or recall@k down more than 5 points from --baseline (the CI gate).
 """
@@ -106,9 +109,11 @@ class Claude:
 
 def run(a, cognee, llm) -> dict:
     root = Path(a.brain)
-    gq = load_yaml(root / "evals/golden-questions.yaml") or {}
-    holdout = set(gq.get("holdout") or [])
+    qfile = getattr(a, "questions", None)
+    gq = load_yaml(Path(qfile) if qfile else root / "evals/golden-questions.yaml") or {}
     qs = gq.get("questions") or []
+    # an outside file with no holdout: list is a hidden set (P2.2b): every question in it counts as holdout
+    holdout = set(gq["holdout"] or []) if "holdout" in gq or not qfile else {q["id"] for q in qs}
     if a.exclude_holdout:
         qs = [q for q in qs if q["id"] not in holdout]
     if a.holdout_only:
@@ -193,10 +198,13 @@ def main(argv=None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--exclude-holdout", action="store_true")
     g.add_argument("--holdout-only", action="store_true")
+    ap.add_argument("--questions", help="golden-questions YAML outside the repo (default: <brain>/evals/golden-questions.yaml)")
     ap.add_argument("--baseline")
     ap.add_argument("--json")
     ap.add_argument("--md")
     a = ap.parse_args(argv)
+    if a.questions and not Path(a.questions).is_file():
+        ap.error(f"--questions: no such file {a.questions}")
     cognee = _cognee()
     llm = None if a.retrieval_only else _llm()
     res = run(a, cognee, llm)

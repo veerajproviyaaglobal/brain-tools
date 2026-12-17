@@ -8,6 +8,8 @@ Options:
   --no-write            never rewrite generated files; fail if they are out of date (CI mode)
   --cards FILE...       check only these card files (used by the nightly scan)
   --quiet               print only problems and the result line
+Lane spec v2 (schema/lane-spec-v2.md): lane shape gaps are warnings unless the manifest's lane_spec enforces the
+lane; with lane_spec version 2 it also generates <lane>/ids.md.
 Done means it prints OK. Exit code 1 on any error.
 """
 from __future__ import annotations
@@ -181,6 +183,11 @@ def check_decisions(ctx: Ctx) -> None:
             r.err(f"{rel}: an accepted decision names confirmed_by (who approved, where)")
         if st == "superseded" and not (meta.get("superseded_by") and meta.get("valid_to")):
             r.err(f"{rel}: a superseded decision needs superseded_by and valid_to")
+        t_errs, t_warns = cardlib.temporal_problems(meta, None, st == "accepted", today())
+        for e in t_errs:
+            r.err(f"{rel}: {e}")
+        for w in t_warns:
+            r.warn(f"{rel}: {w}")
         if meta.get("lane") and meta["lane"] not in lanes:
             r.err(f"{rel}: lane {meta['lane']!r} is not in schema/lanes.yaml")
         if meta.get("decider") and meta["decider"] not in ROLES:
@@ -329,12 +336,16 @@ def check_ingest(ctx: Ctx) -> None:
 def check_cards(ctx: Ctx, only: list[str] | None = None) -> list:
     inbox = ctx.root / "inbox"
     paths = [Path(x) for x in only] if only else sorted(p for p in inbox.glob("*.md") if p.name != "_TEMPLATE.md")
+    known = set(ctx.decisions) or {p.stem for p in (ctx.root / "decisions").glob("D-*.md")}
     out = []
     for p in paths:
         c = cardlib.parse_card(p.name, read(p))
-        cardlib.validate(c, ctx.lanes, ctx.manifest.project, ctx.manifest.restricted, ctx.lanes.get("external"))
+        cardlib.validate(c, ctx.lanes, ctx.manifest.project, ctx.manifest.restricted, ctx.lanes.get("external"),
+                         known_ids=known, today=today())
         for e in c.errors:
             ctx.report.err(f"inbox/{p.name}: {e}")
+        for w in c.warnings:
+            ctx.report.warn(f"inbox/{p.name}: {w}")
         out.append(c)
     if not only and not (inbox / "_TEMPLATE.md").exists():
         ctx.report.err("inbox/_TEMPLATE.md is missing (contract rule 5 points to it)")
@@ -478,6 +489,151 @@ def check_golden(ctx: Ctx) -> None:
                                + (" (superseded decisions are synced as #stub only)" if _anchors(ctx, rel) == {"stub"} else ""))
 
 
+# ------------------------------------------------------------ lane spec v2 ---
+LANE_DIRS = {"facts": "facts/", "procedures": "procedures/", "areas": "areas/"}
+LANE_DIR_DOC_TYPE = {"procedures": "procedure"}   # areas/ and facts/ take the doc_type of what they hold
+HAND_MAX_LINES = 300
+
+
+def lane_spec(ctx: Ctx) -> tuple[int, set[str]]:
+    """(version, lanes whose v2 shape gaps are errors). No lane_spec in the manifest = v1, nothing enforced."""
+    spec = ctx.manifest.data.get("lane_spec")
+    if not spec:
+        return 1, set()
+    if not isinstance(spec, dict):
+        spec = {"version": spec, "enforce": []}
+    version = int(spec.get("version") or 1)
+    enforce = spec.get("enforce") or []
+    lanes = set(ctx.lanes["lanes"])
+    if enforce == "all":
+        return version, lanes
+    for x in enforce:
+        if x not in lanes:
+            ctx.report.err(f"schema/brain.manifest.yaml: lane_spec enforce names {x!r}, which is not in schema/lanes.yaml")
+    return version, set(enforce) & lanes
+
+
+def lane_folders(ctx: Ctx) -> dict[str, dict]:
+    """Lanes that own a folder (path ending in '/'); sublanes pointing at one file are not lane folders."""
+    return {n: s or {} for n, s in ctx.lanes["lanes"].items() if str((s or {}).get("path", "")).endswith("/")}
+
+
+def is_ids_page(rel: str, ctx: Ctx) -> bool:
+    return any(rel == s["path"] + "ids.md" for s in lane_folders(ctx).values())
+
+
+def lane_shape_gaps(ctx: Ctx, name: str, spec: dict, version: int) -> list[str]:
+    gaps, root, path = [], ctx.root, spec["path"]
+    sp = root / path / "summary.md"
+    if not sp.exists():
+        gaps.append(f"no {path}summary.md (1-3 line summary, '## What lives here', '## Consumers')")
+    else:
+        meta, body = split_frontmatter(read(sp))
+        if (meta or {}).get("doc_type") != "summary":
+            gaps.append(f"{path}summary.md: doc_type must be summary")
+        secs = split_sections(path + "summary.md", body)
+        anchors = {s.anchor for s in secs}
+        lead = next((s for s in secs if s.anchor == "summary"), None)
+        n = len([ln for ln in (lead.text if lead else "").splitlines()
+                 if ln.strip() and not ln.lstrip().startswith(("#", "<!--"))])
+        if not 1 <= n <= 3:
+            gaps.append(f"{path}summary.md: the summary before the first '##' is {n} lines (1 to 3)")
+        for want in ("what-lives-here", "consumers"):
+            if want not in anchors:
+                gaps.append(f"{path}summary.md: no '## {want.replace('-', ' ').capitalize()}' section")
+        if "glossary.md" not in body:
+            gaps.append(f"{path}summary.md: does not link the glossary (glossary.md)")
+    if version < 2:
+        gaps.append(f"no generated {path}ids.md (the brain is on lane spec v1)")
+    if not spec.get("consumers"):
+        gaps.append("its line in schema/lanes.yaml names no consumers")
+    dirs = {**LANE_DIRS, **(spec.get("dirs") or {})}
+    for kind, want in LANE_DIR_DOC_TYPE.items():
+        d = root / path / dirs[kind]
+        for p in sorted(d.rglob("*.md")) if d.is_dir() else []:
+            rel = p.relative_to(root).as_posix()
+            dt = (ctx.pages.get(rel) or {}).get("doc_type")
+            if dt and dt != want:
+                gaps.append(f"{rel}: pages in {kind} ({dirs[kind]}) are doc_type {want}, not {dt}")
+    for rel, meta in ctx.pages.items():
+        if rel.startswith(path) and not meta.get("source") and not is_ids_page(rel, ctx):
+            n = len(read(root / rel).splitlines())
+            if n > HAND_MAX_LINES:
+                gaps.append(f"{rel}: {n} lines; a hand-written page stays under {HAND_MAX_LINES} (split it, plan 6.4)")
+    return gaps
+
+
+def check_lane_shape(ctx: Ctx) -> None:
+    """Lane spec v2 (schema/lane-spec-v2.md): warnings for every lane, errors for the lanes a brain enforces."""
+    if ctx.manifest.restricted:
+        return
+    version, enforced = lane_spec(ctx)
+    for name, spec in lane_folders(ctx).items():
+        gaps = lane_shape_gaps(ctx, name, spec, version)
+        if name in enforced:
+            for g in gaps:
+                ctx.report.err(f"lane {name} (lane spec v2): {g}")
+        elif gaps:
+            ctx.report.warn(f"lane {name} (lane spec v2, not enforced): " + "; ".join(gaps))
+
+
+def gen_lane_ids(ctx: Ctx) -> dict[str, str]:
+    """ids.md per lane folder: every page, rule and decision ID of the lane → file#anchor (lane spec v2)."""
+    version, _ = lane_spec(ctx)
+    if version < 2 or ctx.manifest.restricted:
+        return {}
+    m, out = ctx.manifest, {}
+    for name, spec in lane_folders(ctx).items():
+        rel_out = spec["path"] + "ids.md"
+        pages = sorted((meta.get("id", ""), meta.get("title", rel), rel) for rel, meta in ctx.pages.items()
+                       if meta.get("lane") == name and rel != rel_out)
+        lane_rels = {rel for rel, meta in ctx.pages.items() if meta.get("lane") == name}
+        rules: dict[str, list] = {}
+        for rid, i in ctx.rules.items():
+            if i["rel"] in lane_rels:
+                rules.setdefault(rid.rsplit("-", 1)[0], []).append((rid, i))
+        decs = [(did, meta) for did, meta in ctx.decisions.items() if meta.get("lane") == name]
+        title = name.capitalize()
+        fm = ["---", f"id: {(m.prefix + '-') if m.prefix else ''}IDS-{name.upper()}", f'title: "{title} lane: ID index"',
+              f"project: {m.project}", f"lane: {name}", "sublane: null", "doc_type: index", "areas: []",
+              f"access: {spec.get('access', 'team')}", f"owner: {spec.get('owner', 'lead-dev')}", "status: canonical",
+              "audience: internal", "last_reviewed: null", "review_every_days: 90", "links_to: []", "source: null",
+              "source_sha: null", "ingest: true", "---"]
+        body = [f"# {title} lane: ID index", "",
+                f"Every ID in the {name} lane (pages, rules, decisions and their old references) and the file and section that holds it.",
+                "Made by brain-tools `check.py` (lane spec v2) each time it runs; do not edit by hand.",
+                (f"The lane itself: `{spec['path']}summary.md`." if (ctx.root / spec["path"] / "summary.md").exists()
+                 else "The lane has no summary.md yet (lane spec v2).") + " Words: `wiki/glossary.md`.", ""]
+        body += ["## Pages", "", "| ID | Title | Where |", "|---|---|---|"]
+        body += [f"| {pid} | {t} | `{rel}` |" for pid, t, rel in pages] or ["| – | none yet | – |"]
+
+        def rkey(x):
+            return int(x[0].rsplit("-", 1)[1])
+        for prefix in sorted(rules):
+            body += ["", f"## Rules: {prefix}", "", "| ID | Title | Status | Where |", "|---|---|---|---|"]
+            for rid, i in sorted(rules[prefix], key=rkey):
+                body.append(f"| {rid} | {i['title']} | {i['status']} | `{i['rel']}#{rid.lower()}` |")
+        blocks: dict[int, list] = {}
+        for did, meta in decs:
+            mm = re.search(r"(\d+)$", did)
+            blocks.setdefault((int(mm.group(1)) // 50) * 50 if mm else 0, []).append((did, meta))
+        for start in sorted(blocks):
+            body += ["", f"## Decisions {start:03d}-{start + 49:03d}", "",
+                     "| ID | Title | Status | Old references | Where |", "|---|---|---|---|---|"]
+            for did, meta in sorted(blocks[start], key=lambda x: x[0]):
+                stub = bool(meta.get("stub"))
+                st = meta.get("status", "")
+                t = "restricted: see restricted brain" if stub else str(meta.get("title", "")).replace("|", "/")
+                if st == "superseded" and meta.get("superseded_by"):
+                    t += f" (superseded by {meta['superseded_by']})"
+                aliases = [] if stub else [str(a) for a in (meta.get("aliases") or [])]
+                anchors = _anchors(ctx, meta["_rel"])
+                anchor = "decision" if "decision" in anchors else sorted(anchors)[0] if anchors else "summary"
+                body.append(f"| {did} | {t} | {st} | {', '.join(aliases) or '–'} | `{meta['_rel']}#{anchor}` |")
+        out[rel_out] = "\n".join(fm) + "\n" + "\n".join(body) + "\n"
+    return out
+
+
 def run_project_checks(ctx: Ctx) -> None:
     for p in sorted((ctx.root / "schema" / "checks").glob("*.py")):
         spec = importlib.util.spec_from_file_location(f"projcheck_{p.stem}", p)
@@ -498,7 +654,8 @@ def summary_line(body: str) -> str:
     return ""
 
 
-def gen_index(ctx: Ctx) -> dict[str, str]:
+def gen_index(ctx: Ctx, texts: dict[str, str] | None = None) -> dict[str, str]:
+    """index.md's page table and the decisions and rules indexes; texts = pages generated in this run, not yet on disk."""
     out: dict[str, str] = {}
     lanes = list(ctx.lanes["lanes"])
     rows = ["| Lane | Page | ID | Summary |", "|---|---|---|---|"]
@@ -507,7 +664,7 @@ def gen_index(ctx: Ctx) -> dict[str, str]:
         by_lane.setdefault(meta.get("lane", "?"), []).append((rel, meta))
     for lane in lanes + sorted(set(by_lane) - set(lanes)):
         for rel, meta in sorted(by_lane.get(lane, [])):
-            _m, body = split_frontmatter(read(ctx.root / rel))
+            _m, body = split_frontmatter((texts or {}).get(rel) or read(ctx.root / rel))
             rows.append(f"| {lane} | [{meta.get('title', rel)}]({rel}) | {meta.get('id', '')} | {summary_line(body)} |")
     block = GEN_START + "\n_Made by `check.py`; do not edit between these markers._\n\n" + "\n".join(rows) + "\n" + GEN_END
     idx = ctx.root / "index.md"
@@ -569,10 +726,16 @@ def main(argv=None) -> int:
     check_workflows(ctx)
     check_old_paths(ctx)
     check_golden(ctx)
+    check_lane_shape(ctx)
     if a.base:
         check_raw_append_only(ctx, a.base)
     run_project_checks(ctx)
-    gen = gen_index(ctx) if report.ok else {}
+    gen = {}
+    if report.ok:
+        gen = gen_lane_ids(ctx)
+        for rel, text in gen.items():  # list a new ID index in index.md in the same run (one run is enough)
+            ctx.pages[rel] = split_frontmatter(text)[0] or {}
+        gen = {**gen_index(ctx, gen), **gen}
     for rel, text in gen.items():
         cur = read(root / rel) if (root / rel).exists() else ""
         if cur != text:
