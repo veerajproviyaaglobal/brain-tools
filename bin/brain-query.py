@@ -36,16 +36,15 @@ def registry_path() -> Path:
 def resolve(dataset: str, project: str | None, reg: dict) -> list[str]:
     if len(dataset) == 36 and dataset.count("-") == 4:
         return [dataset]
+    if dataset == "restricted":
+        raise SystemExit("the restricted dataset is read only from a lead's dedicated folder, never by brain-query")
     if dataset == "org":
-        key = "proviyaa-org"
+        key, uid = "proviyaa-org", reg.get("org")
     else:
         if not project:
             raise SystemExit("--project is needed outside a brain folder")
         key = f"{project}-{dataset}"
-    entry = reg.get("datasets", {}).get(key) or {}
-    if entry.get("restricted"):
-        raise SystemExit("the restricted dataset is read only from a lead's dedicated folder, never by brain-query")
-    uid = entry.get(entry.get("active", "id")) if entry.get("active") else entry.get("id")
+        uid = (reg.get("projects", {}).get(project) or {}).get(dataset)
     if not uid:
         raise SystemExit(f"{key} has no UUID in datasets.json yet (created by an admin in the web UI, plan K9)")
     return [uid]
