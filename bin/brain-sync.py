@@ -142,6 +142,17 @@ def manifest_changed(repo: Path, since: str | None, commit: str) -> bool:
 
 
 # ---------------------------------------------------------------- plan ---
+def check_failure_text(out: str, warn_tail: int = 5) -> str:
+    """check.py prints warnings first and errors last; put the FAILED/error lines first so a cut keeps them."""
+    lines = out.splitlines()
+    errors = [ln for ln in lines if ln.startswith("FAILED:") or ln.startswith("  error")]
+    warns = [ln for ln in lines if ln.startswith("  warn")]
+    text = "\n".join(errors or lines[-20:])
+    if warns:
+        text += f"\n({len(warns)} warning(s), last {min(warn_tail, len(warns))}:)\n" + "\n".join(warns[-warn_tail:])
+    return text
+
+
 def plan(desired: dict, ledger_items: dict, live: list[dict] | None) -> dict:
     """What to add and what to forget. live (reconcile) = the dataset's real items; else trust the ledger."""
     want_hash = {v["hash"]: k for k, v in desired.items()}
@@ -187,7 +198,7 @@ def run(a) -> dict:
             r = subprocess.run([sys.executable, str(BIN / "check.py"), "--root", str(tree), "--no-write", "--quiet"],
                                capture_output=True, text=True)
             if r.returncode != 0:
-                raise SyncError("check.py failed on the commit to sync; nothing synced:\n" + r.stdout[-2000:])
+                raise SyncError("check.py failed on the commit to sync; nothing synced:\n" + check_failure_text(r.stdout))
         desired = desired_items(tree, commit, repo)
     summary["desired_items"] = len(desired)
     client = None if a.dry_run and not a.reconcile else _client(a)

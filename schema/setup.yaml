@@ -5,7 +5,7 @@ plugins:
     name: cognee-memory
     marketplace: cognee
     marketplace_repo: topoteretes/cognee-integrations
-    pinned: "1.8.14"          # plan 13: Claude Code plugin v1.8.14
+    pinned: "1.8.17"          # plan 13: Claude Code plugin (bumped from 1.8.14 on 17 Dec: installed and working)
   codex:
     name: cognee
     marketplace: cognee

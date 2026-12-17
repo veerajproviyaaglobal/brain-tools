@@ -5,6 +5,7 @@ Base URL: COGNEE_BASE_URL (trailing slash handled; URLs keep the slash the API n
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import time
@@ -65,7 +66,7 @@ class Cognee:
         for attempt in range(retries + 1):
             try:
                 status, raw = self._send(method, path, body, "application/json" if body is not None else None)
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as e:
                 status, raw = 599, str(e).encode()
             if status < 300:
                 return json.loads(raw) if raw else None
