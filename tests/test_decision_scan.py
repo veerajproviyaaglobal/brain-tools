@@ -473,6 +473,17 @@ class GhApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.gh.update_ref("o/r", "main", "a" * 40, force=True)
 
+    def test_commit_files_skips_empty_tree_and_missing_deletes(self):
+        posted = []
+        self.fake.add("GET", r"/repos/o/r/git/ref/heads/bot/x$", lambda p, b: {"object": {"sha": "p" * 40}})
+        self.fake.add("GET", r"/repos/o/r/git/commits/p+$", lambda p, b: {"tree": {"sha": "t" * 40}})
+        self.fake.add("GET", r"/repos/o/r/contents/inbox/gone.md", lambda p, b: None, status=404)
+        self.fake.add("POST", r"/repos/o/r/git/trees", lambda p, b: posted.append(b) or {"sha": "n" * 40})
+        self.fake.add("POST", r"/repos/o/r/git/commits$", lambda p, b: posted.append(b) or {"sha": "c" * 40})
+        self.fake.add("PATCH", r"/repos/o/r/git/refs/heads/bot/x", lambda p, b: {})
+        self.assertEqual(self.gh.commit_files("o/r", "bot/x", {"inbox/gone.md": None}, "m"), "c" * 40)
+        self.assertEqual(posted, [{"message": "m", "tree": "t" * 40, "parents": ["p" * 40]}])
+
     def test_missing_token_env_stops(self):
         with self.assertRaises(SystemExit):
             ghapi.GitHub("NO_SUCH_ENV_VAR_SET")

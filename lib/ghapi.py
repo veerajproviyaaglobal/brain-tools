@@ -215,9 +215,13 @@ class GitHub:
         if not parent:
             raise ValueError(f"{branch} does not exist and no base_sha was given")
         base_tree = self.get(f"/repos/{repo}/git/commits/{parent}")["tree"]["sha"]
+        # GitHub answers 422 "Invalid tree info" to an empty list or to deleting a path that is not there
+        gone = {p for p, t in files.items() if t is None
+                and self.get(f"/repos/{repo}/contents/{p}", {"ref": parent}, ok404=True) is None}
         tree = [{"path": p, "mode": "100644", "type": "blob", **({"content": t} if t is not None else {"sha": None})}
-                for p, t in sorted(files.items())]
-        new_tree = self.request("POST", f"/repos/{repo}/git/trees", body={"base_tree": base_tree, "tree": tree})[0]["sha"]
+                for p, t in sorted(files.items()) if p not in gone]
+        new_tree = (self.request("POST", f"/repos/{repo}/git/trees", body={"base_tree": base_tree, "tree": tree})[0]["sha"]
+                    if tree else base_tree)
         commit = self.request("POST", f"/repos/{repo}/git/commits",
                               body={"message": message, "tree": new_tree, "parents": [parent]})[0]["sha"]
         if head:
