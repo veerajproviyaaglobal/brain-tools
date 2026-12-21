@@ -460,6 +460,29 @@ class GhApiTests(unittest.TestCase):
         self.assertEqual(self.gh.get("/x"), {"ok": True})
         self.assertEqual(self.sleeps, [1.0, 3.0])
 
+    def test_waits_for_primary_rate_limit_reset_not_exponential_backoff(self):
+        # Primary rate limit: remaining=0, a reset epoch, but no Retry-After (GitHub never sends one for this
+        # case). The wait must come from the reset time, not the 1s/2s/4s.. backoff used for plain 5xx/secondary.
+        now = 1_000_000.0
+        self.gh.now = lambda: now
+        limited = (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(int(now + 120))}, b'{"message": "API rate limit exceeded"}')
+        answers = [limited, (200, {}, b'{"ok": true}')]
+        self.gh.transport = lambda *a: answers.pop(0)
+        self.assertEqual(self.gh.get("/x"), {"ok": True})
+        self.assertEqual(self.sleeps, [120.0])
+
+    def test_primary_rate_limit_wait_is_capped(self):
+        # A reset nearly an hour away must not stall the whole nightly run: capped, then retried (and may
+        # still fail - that is fine, it surfaces as a normal error rather than hanging the job).
+        now = 1_000_000.0
+        self.gh.now = lambda: now
+        limited = (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(int(now + 3600))}, b'{"message": "API rate limit exceeded"}')
+        self.gh.transport = lambda *a: limited
+        with self.assertRaises(ghapi.GitHubError):
+            self.gh.get("/x")
+        self.assertTrue(all(w == 300.0 for w in self.sleeps))
+        self.assertEqual(len(self.sleeps), self.gh.retries)
+
     def test_errors_never_show_the_token(self):
         self.gh.transport = lambda *a: (401, {}, b'{"message": "Bad credentials secret-token-xyz"}')
         with self.assertRaises(ghapi.GitHubError) as cm:
