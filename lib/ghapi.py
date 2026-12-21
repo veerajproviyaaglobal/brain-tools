@@ -38,7 +38,7 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None):
 
 class GitHub:
     def __init__(self, token_env: str = "GITHUB_TOKEN", transport=None, base: str = API, retries: int = 4,
-                 sleep=time.sleep, token_required: bool = True):
+                 sleep=time.sleep, now=time.time, token_required: bool = True):
         self._token = os.environ.get(token_env, "")
         if token_required and not self._token:
             raise SystemExit(f"environment variable {token_env} is empty: the runner must provide it")
@@ -47,6 +47,7 @@ class GitHub:
         self.transport = transport or urllib_transport
         self.retries = retries
         self.sleep = sleep
+        self.now = now
 
     def __repr__(self) -> str:  # never show the token
         return f"GitHub(token_env={self.token_env!r}, base={self.base!r})"
@@ -76,7 +77,17 @@ class GitHub:
             secondary = status in (403, 429) and ("retry-after" in rh or "secondary rate limit" in text.lower()
                                                   or rh.get("x-ratelimit-remaining") == "0")
             if (status >= 500 or secondary) and attempt < self.retries:
-                wait = float(rh.get("retry-after") or 0) or min(60.0, 2.0 ** attempt)
+                retry_after = float(rh.get("retry-after") or 0)
+                if retry_after:
+                    wait = retry_after
+                elif rh.get("x-ratelimit-remaining") == "0" and rh.get("x-ratelimit-reset"):
+                    # primary rate limit, not secondary: GitHub gives no Retry-After for this one, only a
+                    # reset epoch, which can be tens of minutes away. The plain exponential backoff below
+                    # would retry far too soon, fail the same way every time, and exhaust retries before
+                    # the quota actually resets - capped so one repo can't stall the whole run for an hour.
+                    wait = min(300.0, max(0.0, float(rh["x-ratelimit-reset"]) - self.now()))
+                else:
+                    wait = min(60.0, 2.0 ** attempt)
                 self.sleep(wait)
                 continue
             if status == 404 and ok404:
