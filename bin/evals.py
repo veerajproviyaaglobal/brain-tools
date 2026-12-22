@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 from brainlib import load_manifest, load_yaml, utc_iso  # noqa: E402
 
 TRAPS = {"superseded-trap", "not-in-brain", "permission-probe", "poisoning-canary"}
-MODEL = os.environ.get("BRAIN_EVAL_MODEL", "claude-opus-5-5")
+MODEL = os.environ.get("BRAIN_EVAL_MODEL", "claude-opus-5-6")
 ANSWER_SYSTEM = (
     "You answer questions about a company's project brain using ONLY the context given. "
     "Quote the page, rule or decision IDs you rely on. If the context does not hold the answer, say exactly "
